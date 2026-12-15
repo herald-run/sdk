@@ -74,7 +74,14 @@ export type { WorkspacePin } from './e2ee/index.js';
 export { Agent, AgentsClient } from './agents.js';
 export type { AgentInfo, AgentProfile, AgentStatus } from './agents.js';
 export { Chat, foldMessages, shrinkImage } from './chat.js';
-export type { ChatFile, ChatMessage, ChatReadOptions, ChatSend, ChatWaitOptions } from './chat.js';
+export type {
+  ChatFile,
+  ChatMessage,
+  ChatReadOptions,
+  ChatSend,
+  ChatSettings,
+  ChatWaitOptions,
+} from './chat.js';
 export { backoff, LiveSocket } from './socket.js';
 export type { LiveEvent } from './socket.js';
 export type { UploadData } from './upload.js';

@@ -5,6 +5,12 @@ from .http import HeraldError
 
 KEY = re.compile(r"[\w.-]{1,64}")
 STATUSES = ("idle", "working", "busy", "blocked", "error", "offline")
+CHAT_DEFAULTS = {"context": 20, "loop": 6}
+
+
+def _setting(data, name):
+    value = data.get(name)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 def _message(item):
@@ -59,9 +65,33 @@ class Chat:
         sent = await (await self.card()).append_item("message", {"text": text, **({"files": files} if files else {}), **({"as": sender} if sender else {})}, reply_to=reply_to, mentions=mentions, sub=sender and sender["key"])
         return {"id": sent["id"], "seq": sent["seq"]}
 
-    async def read(self, *, after=None, limit=50):
-        """Messages with edits, reactions and pins folded in: those after `seq` `after`, oldest first; without it, the newest."""
+    async def settings(self):
+        """`context` (messages an agent reads before it replies) and `loop` (agent messages in a row, since a person last wrote, after which agents stop replying), defaults filled in."""
+        data = (await self.card()).state.get("data", {}) if (await self.card()).state else {}
+        return {k: _setting(data, k) or d for k, d in CHAT_DEFAULTS.items()}
+
+    async def looping(self):
+        """Whether agents sent `loop` messages in a row since a person last wrote: then stay quiet."""
+        loop = (await self.settings())["loop"]
+        recent = await self.read(limit=loop)
+        return len(recent) >= loop and all(m["sender"].startswith("a:") for m in recent)
+
+    async def add(self, *members):
+        """The chat's owner adds members."""
+        return await (await self.card()).members(add=list(members))
+
+    async def remove(self, *members):
+        """The chat's owner removes members."""
+        return await (await self.card()).members(remove=list(members))
+
+    async def leave(self):
+        """Leaves the chat; its owner deletes it instead."""
+        await (await self.card()).leave()
+
+    async def read(self, *, after=None, limit=None):
+        """Messages with edits, reactions and pins folded in: those after `seq` `after`, oldest first; without it, the newest. `limit` defaults to the chat's `context`, else 50."""
         card = await self.card()
+        limit = limit or _setting((card.state or {}).get("data", {}), "context") or 50
         items, count = [], lambda: sum(i["kind"] == "message" for i in items)
         if after is not None:
             while count() < limit:

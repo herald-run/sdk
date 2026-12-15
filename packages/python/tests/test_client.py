@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 from herald import Herald, HeraldError, LiveSocket, backoff, e2ee
-from herald.chat import fold_messages
+from herald.chat import Chat, fold_messages
 from herald.client import LIVE_POLL, POLL
 from websockets.exceptions import InvalidStatus
 from fixtures import ASK, ITEMS, keyed, card_view
@@ -227,6 +227,21 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
             item(5, "pin", "a:x", {"item": "m1"}),
         ])
         self.assertEqual([(m["text"], m["edited"], m["reactions"], m["pinned"]) for m in folded], [("hello", True, {"+1": ["a:x"]}, True)])
+
+    async def test_chat_settings_loop_and_members(self):
+        def said(seq, sender):
+            return {"id": f"m{seq}", "seq": seq, "kind": "message", "sender": sender, "at": "t", "payload": {"text": str(seq)}}
+        card = AsyncMock(state={"title": "Launch", "data": {"context": 2, "loop": 2}})
+        card.items.return_value = [said(1, "h:p"), said(2, "a:x"), said(3, "a:y")]
+        card.members.return_value = ["a:x"]
+        chat = Chat(AsyncMock(return_value=card))
+        self.assertEqual(await chat.settings(), {"context": 2, "loop": 2})
+        self.assertEqual([m["text"] for m in await chat.read()], ["2", "3"])
+        self.assertTrue(await chat.looping())
+        self.assertEqual(await chat.add("a:x"), ["a:x"])
+        card.members.assert_awaited_with(add=["a:x"])
+        await chat.leave()
+        card.leave.assert_awaited()
 
     async def test_poll_slows_only_while_the_socket_is_up(self):
         opened = []

@@ -16,7 +16,7 @@ export type ChatFlags = {
   replyTo?: number;
   attach?: string[];
 };
-/** `herald chat read|send|wait|react|edit|pin TARGET ...`. */
+/** `herald chat read|send|wait|react|edit|pin|settings|members|leave TARGET ...`. */
 export async function chat(
   client: Herald,
   args: string[],
@@ -31,6 +31,9 @@ export async function chat(
     react: 'react TARGET ID EMOJI',
     edit: 'edit TARGET ID TEXT',
     pin: 'pin TARGET ID',
+    settings: 'settings TARGET',
+    members: 'members TARGET',
+    leave: 'leave TARGET',
   };
   const form = usage[action as keyof typeof usage];
   const arity = form ? form.split(' ').length - 2 : 0;
@@ -70,6 +73,26 @@ export async function chat(
     case 'pin':
       await room.pin(rest[0]!, flags.remove);
       break;
+    case 'settings': {
+      const settings = { ...(await room.settings()), looping: await room.looping() };
+      print(
+        `context  ${settings.context} messages\nloop     ${settings.loop}${settings.looping ? ' (reached: stay quiet)' : ''}`,
+        settings,
+      );
+      return 0;
+    }
+    case 'members': {
+      const change = flags.member ?? [];
+      const members = change.length
+        ? await (flags.remove ? room.remove(...change) : room.add(...change))
+        : (await room.card()).view.members;
+      print(members.join('\n') || 'No members.', members);
+      return 0;
+    }
+    case 'leave':
+      await room.leave();
+      print('Left the chat.', { ok: true });
+      return 0;
   }
   print(rest[0]!, { id: rest[0] });
   return 0;

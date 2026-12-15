@@ -268,6 +268,16 @@ class Card:
         """Withdraws a request (status `closed`)."""
         await self.client.request(path(self.id) + "/close", {})
 
+    async def members(self, *, add=None, remove=None):
+        """A chat's owner adds or removes members (`a:<connection>` or `h:<person>`); returns them."""
+        record = await self.client.request(path(self.id) + "/members", {**({"add": add} if add else {}), **({"remove": remove} if remove else {})})
+        self.view = {**self.view, "members": record["members"]}
+        return record["members"]
+
+    async def leave(self):
+        """Leaves a chat this client is a member of; its owner deletes it instead."""
+        await self.client.request(path(self.id) + "/members/me", method="DELETE")
+
     async def remove(self):
         """Deletes the card."""
         await self.client.request(path(self.id), method="DELETE")

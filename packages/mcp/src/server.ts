@@ -371,7 +371,7 @@ export function createServer(client: () => Promise<Herald>) {
   );
   tool(
     'chat_read',
-    'Read messages of a chat card, oldest first, with edits, reactions and pins applied. Pass after (a seq) to read only newer ones.',
+    "Read messages of a chat card, oldest first, with edits, reactions and pins applied. Pass after (a seq) to read only newer ones; limit defaults to the chat's context setting.",
     {
       target,
       after: z.number().int().min(0).optional(),

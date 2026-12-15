@@ -482,6 +482,16 @@ export class Card {
     await this.flush();
     await this.#ctx.request(path(this.id) + '/close', {});
   }
+  /** A chat's owner adds or removes members (`a:<connection>` or `h:<person>`). */
+  async members(change: { add?: string[]; remove?: string[] }): Promise<string[]> {
+    const record = await this.#ctx.request<CardRecord>(path(this.id) + '/members', change);
+    this.#view = { ...this.#view, members: record.members };
+    return record.members;
+  }
+  /** Leaves a chat this client is a member of; its owner deletes it instead. */
+  async leave(): Promise<void> {
+    await this.#ctx.request(path(this.id) + '/members/me', undefined, { method: 'DELETE' });
+  }
   /** Deletes the card; pending writes are dropped. */
   async remove(): Promise<void> {
     this.#writes.cancel();

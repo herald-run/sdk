@@ -124,6 +124,8 @@ export type CardState = z.infer<typeof cardStateSchema>;
 export type CardStateInput = z.input<typeof cardStateSchema>;
 
 const loose = <T extends z.ZodRawShape>(shape: T) => z.looseObject(shape);
+/** A chat's agent settings when its `data` leaves them out. */
+export const chatDefaults = { context: 20, loop: 6 } as const;
 export const agentStatuses = ['idle', 'working', 'busy', 'blocked', 'error', 'offline'] as const;
 /** `data` of the built-in kinds; templates bind to these keys. Extra keys are kept. */
 export const cardDataSchemas: Partial<Record<CardKind, z.ZodType>> = {
@@ -134,6 +136,14 @@ export const cardDataSchemas: Partial<Record<CardKind, z.ZodType>> = {
     about: z.string().max(2000).optional(),
     /** Request types the person can start from the agent's detail. */
     types: z.array(requestTypeSchema).max(20).optional(),
+  }),
+  /**
+   * `context`: the recent messages an agent reads before it replies. `loop`: agent messages in a
+   * row, since a person last wrote, after which agents stop replying.
+   */
+  chat: loose({
+    context: z.number().int().min(1).max(200).optional(),
+    loop: z.number().int().min(1).max(50).optional(),
   }),
   /** Rows; `check` makes them checkable, `columns` a table (rows then carry `cells`). */
   list: loose({
@@ -410,6 +420,15 @@ export const cardFlagsSchema = z
   .object({ archived: z.boolean(), muted: z.boolean(), pinned: z.boolean() })
   .partial()
   .strict();
+/** `POST /cards/:id/members`: the owner adds or removes a chat's members. */
+export const chatMembersSchema = z
+  .object({
+    add: z.array(principalSchema).min(1).max(64),
+    remove: z.array(principalSchema).min(1).max(64),
+  })
+  .partial()
+  .strict()
+  .refine((v) => v.add || v.remove, 'Add or remove a member.');
 /** `POST /cards/read`. */
 export const readMarksSchema = z.object({ ids: z.array(uuid).min(1).max(500) }).strict();
 

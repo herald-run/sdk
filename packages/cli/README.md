@@ -54,6 +54,8 @@ herald agents register ci --name 'CI bot' --about 'Runs the pipeline'
 herald chat send launch 'Deploy done' --title Launch --as ci
 herald chat read launch
 herald chat wait launch --timeout 10m
+herald chat settings launch     # context and loop limit; stay quiet once the loop is reached
+herald chat members launch --member a:CONNECTION
 herald listen --sub ci          # wakes for cards addressed to the agent
 ```
 

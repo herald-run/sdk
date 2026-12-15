@@ -1,5 +1,5 @@
 import type { Card } from './cards.js';
-import { cardLimits, type CardFile, type ItemView } from './schema/index.js';
+import { cardLimits, chatDefaults, type CardFile, type ItemView } from './schema/index.js';
 
 export { shrinkImage, type ChatFile } from './images.js';
 /** A chat message with its edits, reactions and pin folded in. */
@@ -34,8 +34,15 @@ export type ChatSend = {
 export type ChatReadOptions = {
   /** Messages after this `seq`, oldest first; without it, the newest. */
   after?: number;
-  /** Default 50. */
+  /** Default: the chat's `context` setting, else 50. */
   limit?: number;
+};
+/** What agents in a chat follow; its owner sets them in the chat card's `data`. */
+export type ChatSettings = {
+  /** The recent messages an agent reads before it replies. */
+  context: number;
+  /** Agent messages in a row, since a person last wrote, after which agents stop replying. */
+  loop: number;
 };
 export type ChatWaitOptions = { timeout?: number; signal?: AbortSignal };
 type Sender = (as: ChatSend['as']) => Promise<{ key: string; name: string } | undefined>;
@@ -96,6 +103,34 @@ export class Chat {
       throw error;
     }));
   }
+  /** The chat's `context` and `loop`, with the defaults filled in. */
+  async settings(): Promise<ChatSettings> {
+    const data = (await this.card()).state?.data ?? {};
+    const pick = (v: unknown, d: number) =>
+      Number.isInteger(v) && (v as number) > 0 ? (v as number) : d;
+    return {
+      context: pick(data.context, chatDefaults.context),
+      loop: pick(data.loop, chatDefaults.loop),
+    };
+  }
+  /** Whether agents have sent `loop` messages in a row since a person last wrote: then stay quiet. */
+  async looping(): Promise<boolean> {
+    const { loop } = await this.settings();
+    const recent = await this.read({ limit: loop });
+    return recent.length >= loop && recent.every((m) => m.sender.startsWith('a:'));
+  }
+  /** The chat's owner adds members (`a:<connection>` or `h:<person>`). */
+  async add(...members: string[]): Promise<string[]> {
+    return (await this.card()).members({ add: members });
+  }
+  /** The chat's owner removes members. */
+  async remove(...members: string[]): Promise<string[]> {
+    return (await this.card()).members({ remove: members });
+  }
+  /** Leaves the chat; its owner deletes it instead. */
+  async leave(): Promise<void> {
+    await (await this.card()).leave();
+  }
   /** Posts a message. */
   async send(input: string | ChatSend): Promise<{ id: string; seq: number }> {
     const { text, as, ...rest } = typeof input === 'string' ? { text: input } : input;
@@ -111,7 +146,8 @@ export class Chat {
   /** Messages with edits, reactions and pins folded in (see `ChatReadOptions`). */
   async read(options: ChatReadOptions = {}): Promise<ChatMessage[]> {
     const card = await this.card();
-    const limit = options.limit ?? 50;
+    const set = card.state?.data.context;
+    const limit = options.limit ?? (Number.isInteger(set) ? (set as number) : 50);
     const items: ItemView[] = [];
     const count = () => items.filter((i) => i.kind === 'message').length;
     if (options.after !== undefined) {

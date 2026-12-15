@@ -159,8 +159,20 @@ it('registers agents and sends chat as one', async () => {
   const item = seen.find((s) => s.path.endsWith('/items'))!;
   expect(item.body).toMatchObject({ kind: 'message', sub: 'ci' });
 });
+it('adds chat members and leaves a chat', async () => {
+  const room = crypto.randomUUID();
+  const seen = server({
+    'GET /cards/*': (s) => sealed.sealedCard('chat', { title: 'Room' }, { id: id(s) }),
+    'POST /cards/*/members': (s) => ({ id: id(s), members: s.body.add }),
+    'DELETE /cards/*/members/me': () => ({ ok: true }),
+  });
+  const added = await run(['chat', 'members', room, '--member', 'a:x', '--json']);
+  expect(added).toMatchObject({ code: 0, out: '["a:x"]' });
+  expect((await run(['chat', 'leave', room])).code).toBe(0);
+  expect(seen.map((s) => s.method + ' ' + s.path)).toContain(`DELETE /cards/${room}/members/me`);
+});
 it('refuses work without a login', async () => {
   const none = await run(['whoami'], {});
   expect(none.code).toBe(1);
-  expect(none.err).toContain('herald login');
+  expect(none.err).toContain('Not signed in. Run herald login.');
 });

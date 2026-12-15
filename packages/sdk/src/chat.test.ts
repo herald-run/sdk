@@ -125,3 +125,24 @@ it('keeps agents as keyed agent cards and lists this connection’s own', async 
   );
   expect((await herald.agents.list()).map((a) => a.key)).toEqual(['lead']);
 });
+
+it('reads the chat settings, stops a loop and changes members', async () => {
+  const card = await sealed.sealedCard('chat', { title: 'Launch', data: { context: 2, loop: 2 } });
+  const said = (by: 'owner' | 'runner', seq: number) =>
+    sealed.sealedItem(card.id, 'message', { text: String(seq) }, { by, seq });
+  const items = [await said('owner', 1), await said('runner', 2), await said('runner', 3)];
+  const seen = serve({
+    [`GET /api/v1/cards/${card.id}`]: () => card,
+    [`GET /api/v1/cards/${card.id}/items`]: () => ({ items }),
+    [`POST /api/v1/cards/${card.id}/members`]: () => ({ ...card, members: ['a:x'] }),
+    [`DELETE /api/v1/cards/${card.id}/members/me`]: () => ({ ok: true }),
+  });
+  const chat = new Herald({ apiKey: sealed.token, url }).chat(card.id);
+  expect(await chat.settings()).toEqual({ context: 2, loop: 2 });
+  expect((await chat.read()).map((m) => m.text)).toEqual(['2', '3']);
+  expect(await chat.looping()).toBe(true);
+  expect(await chat.add('a:x')).toEqual(['a:x']);
+  await chat.leave();
+  expect(seen.find((s) => s.route.endsWith('/members'))!.body).toEqual({ add: ['a:x'] });
+  expect(seen.some((s) => s.route.startsWith('DELETE'))).toBe(true);
+});

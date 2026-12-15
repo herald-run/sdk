@@ -79,11 +79,11 @@ export const commands: Record<string, Spec> = {
       " set KEY -i card.json upserts the card (kind: message, chat, agent, list, stat or custom; flags win over the file). update replaces title, body, size or tags and merges --data (or -i) JSON into data; live shows a data patch without storing it; append adds --log TEXT, --row JSON or --message TEXT; events prints the person's items as they arrive (--wait exits after the first; --sub KEY reads as that agent); close withdraws a request; rm deletes the card; get shows one; list shows the newest page (--after REV continues).",
   },
   chat: {
-    args: 'read|send|wait|react|edit|pin TARGET [..]',
+    args: 'read|send|wait|react|edit|pin|settings|members|leave TARGET [..]',
     summary: 'Read and write a chat card',
     options: ['as', 'after', 'limit', 'timeout', 'remove', 'title', 'member', 'reply-to', 'attach'],
     detail:
-      'TARGET is a card ID, a card key of this connection (an agent card is agent:KEY), or with --title a chat card the call creates. read TARGET [--after SEQ] [--limit N]; send TARGET TEXT [--as KEY] [--reply-to SEQ] [--attach PATH]; wait TARGET takes the next message and exits 1 on timeout; react TARGET ID EMOJI; edit TARGET ID TEXT; pin TARGET ID, each with --remove to undo. ID is the message ID read prints.',
+      "TARGET is a card ID, a card key of this connection (an agent card is agent:KEY), or with --title a chat card the call creates. read TARGET [--after SEQ] [--limit N]; send TARGET TEXT [--as KEY] [--reply-to SEQ] [--attach PATH]; wait TARGET takes the next message and exits 1 on timeout; react TARGET ID EMOJI; edit TARGET ID TEXT; pin TARGET ID, each with --remove to undo. ID is the message ID read prints. settings TARGET shows the context (messages to read before replying) and loop limit (agent messages in a row after a person's, then stay quiet); read defaults --limit to the context. members TARGET lists the members, or as the owner adds --member P (a:CONNECTION or h:PERSON), with --remove removes them; leave TARGET leaves a chat.",
   },
   agents: {
     args: 'list|register|status|rm [KEY] [..]',
