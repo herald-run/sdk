@@ -9,6 +9,7 @@ export type AgentFlags = {
   json?: boolean;
   name?: string;
   about?: string;
+  chat?: boolean;
   type?: string[];
   status?: string;
   task?: string;
@@ -40,6 +41,7 @@ export async function agents(
         ...base,
         ...(flags.name !== undefined && { name: flags.name }),
         ...(flags.about !== undefined && { about: flags.about }),
+        ...(flags.chat && { chat: true }),
         ...(flags.status && { status: state(flags.status) }),
         ...(flags.task !== undefined && { task: flags.task }),
       };

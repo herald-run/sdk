@@ -209,12 +209,12 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
             sent.append(json.loads(request.content))
             return httpx.Response(201, json={"owner": "a:1", "members": [], "stateRev": 1, "rev": 2})
         async with keyed(handle) as client:
-            agent = await client.agents.register("ci", name="CI", about="Runs checks")
+            agent = await client.agents.register("ci", name="CI", about="Runs checks", chat=True)
             await agent.set("working", "tests")
-            self.assertEqual(agent.card.state["data"], {"key": "ci", "name": "CI", "about": "Runs checks", "status": "working", "task": "tests"})
+            self.assertEqual(agent.card.state["data"], {"key": "ci", "name": "CI", "about": "Runs checks", "status": "working", "task": "tests", "chat": True})
             self.assertEqual(await client.agents.resolve_name("ci"), "CI")
             self.assertEqual(agent.card.id, client.card_id("agent:ci"))
-        self.assertEqual((sent[0]["kind"], sent[0]["sub"]), ("agent", "ci"))
+        self.assertEqual((sent[0]["kind"], sent[0]["sub"], sent[0]["chat"]), ("agent", "ci", True))
 
     def test_messages_fold_edits_reactions_and_pins(self):
         def item(seq, kind, sender, payload, id=None):

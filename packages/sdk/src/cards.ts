@@ -50,6 +50,8 @@ export type CardMeta = {
   /** The agent people's items wake; defaults to the client's agent. */
   sub?: string;
   members?: string[];
+  /** Agent cards: people may chat with it. */
+  chat?: true;
   team?: string;
   secret?: true;
 };
@@ -69,7 +71,18 @@ export type AppendInput =
 /** A request's answer: the action and the values, or the form values alone. */
 export type Answer<T extends Answers = Answers> = { action?: string; values: T; item: ItemView };
 export type EventOptions = { signal?: AbortSignal; sub?: string };
-const META = ['kind', 'status', 'deadline', 'notify', 'parent', 'sub', 'members', 'team', 'secret'];
+const META = [
+  'kind',
+  'status',
+  'deadline',
+  'notify',
+  'parent',
+  'sub',
+  'members',
+  'chat',
+  'team',
+  'secret',
+];
 const path = (id: string) => '/cards/' + encodeURIComponent(id);
 const json = (v: unknown) => JSON.stringify(v);
 const bytes = (v: unknown) => new TextEncoder().encode(json(v)).length;

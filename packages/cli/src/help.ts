@@ -88,9 +88,9 @@ export const commands: Record<string, Spec> = {
   agents: {
     args: 'list|register|status|rm [KEY] [..]',
     summary: 'Keep the agents of this connection',
-    options: ['name', 'about', 'type', 'status', 'task', 'input'],
+    options: ['name', 'about', 'chat', 'type', 'status', 'task', 'input'],
     detail:
-      'Each agent is one agent card, shown to the owner, that people can chat with. register KEY --name NAME [--about TEXT] [--type ID[:LABEL]] ... sets it; status KEY STATE [TEXT] sets idle, working, busy, blocked, error or offline (and the task); rm KEY deletes it; list shows them.',
+      'Each agent is one agent card, shown to the owner. register KEY --name NAME [--about TEXT] [--chat] [--type ID[:LABEL]] ... sets it (--chat lets people chat with it; a LABEL is a Title Case action, and -i types add a one-line description of what happens); status KEY STATE [TEXT] sets idle, working, busy, blocked, error or offline (and the task); rm KEY deletes it; list shows them.',
   },
   listen: {
     summary: "Print or handle what people do on this connection's cards",
@@ -150,6 +150,7 @@ const describe: Record<string, string> = {
   'reply-to': '--reply-to SEQ     The message this answers',
   attach: '--attach PATH      Attach a file; repeatable',
   about: '--about TEXT       What the agent does',
+  chat: '--chat             People can chat with the agent',
   type: '--type ID[:LABEL]  A request type people can start; repeatable',
   status: '--status STATE     idle, working, busy, blocked, error or offline',
   task: '--task TEXT        What it is working on',

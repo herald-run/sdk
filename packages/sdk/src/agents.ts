@@ -14,8 +14,13 @@ export type AgentStatus = (typeof agentStatuses)[number];
 export type AgentProfile = {
   name: string;
   about?: string;
-  /** Request types the person can start from the agent's detail. */
+  /**
+   * Request types the person can start from the agent's detail: `label` a Title Case action
+   * ("Check Status"), `description` one line on what happens.
+   */
   types?: z.input<typeof requestTypeSchema>[];
+  /** People can chat with it and add it to chats; off by default. */
+  chat?: boolean;
   status?: AgentStatus;
   task?: string;
 };
@@ -64,12 +69,13 @@ export class AgentsClient {
   async register(key: string, profile: AgentProfile): Promise<Agent> {
     if (!keyPattern.test(key))
       throw new Error('An agent key is 1 to 64 letters, digits, . _ or -.');
-    const { name, about, types, status, task } = profile;
+    const { name, about, types, status, task, chat } = profile;
     const card = await this.host.card(cardKey(key), {
       kind: 'agent',
       sub: key,
       title: name,
       ...(about && { body: about }),
+      ...(chat && { chat: true as const }),
       data: {
         key,
         name,
@@ -77,6 +83,7 @@ export class AgentsClient {
         ...(types && { types }),
         status: status ?? 'idle',
         ...(task && { task }),
+        ...(chat && { chat: true }),
       },
     });
     this.#names.set(key, name);

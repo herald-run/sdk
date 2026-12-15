@@ -428,7 +428,7 @@ export function createServer(client: () => Promise<Herald>) {
   const agentKey = z.string().regex(/^[\w.-]{1,64}$/);
   tool(
     'agent_register',
-    'Register an agent of this connection for the account owner: an agent card people can see, chat with and start requests from. Registering again updates it. Use the key as `as` on other tools.',
+    'Register an agent of this connection for the account owner: an agent card people can see and start requests from, and chat with when `chat` is true. Registering again updates it. Use the key as `as` on other tools.',
     {
       key: agentKey,
       name: z.string().min(1).max(60),
@@ -437,7 +437,10 @@ export function createServer(client: () => Promise<Herald>) {
         .array(z.object({ id: z.string(), label: z.string() }).passthrough())
         .max(10)
         .optional()
-        .describe('Request types people can start from its detail: {id, label, ...}'),
+        .describe(
+          'Request types people can start from its detail: {id, label, description?, ...}; label a Title Case action ("Check Status"), description one line on what happens',
+        ),
+      chat: z.boolean().optional().describe('People can chat with it and add it to chats'),
     },
     async ({ key, ...profile }, herald) => {
       const agent = await herald.agents.register(key, profile);

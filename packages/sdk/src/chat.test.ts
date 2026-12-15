@@ -105,11 +105,12 @@ it('keeps agents as keyed agent cards and lists this connection’s own', async 
     name: 'Lead',
     about: 'Reviews',
     types: [{ id: 'approval', label: 'Approval' }],
+    chat: true,
   });
   const body = seen.find((s) => s.route === 'POST /api/v1/cards')!.body;
-  expect(body).toMatchObject({ kind: 'agent', sub: 'lead' });
+  expect(body).toMatchObject({ kind: 'agent', sub: 'lead', chat: true });
   expect(body.key).toMatch(/^[\w-]{43}$/);
-  expect(agent.card.state?.data).toMatchObject({ key: 'lead', name: 'Lead', status: 'idle' });
+  expect(agent.card.state?.data).toMatchObject({ key: 'lead', name: 'Lead', chat: true });
   expect(herald.agents.agentName('lead')).toBe('Lead');
   expect(herald.chat(agent.card)).toBeTruthy();
   await expect(herald.agents.register('bad key', { name: 'X' })).rejects.toThrow('agent key');

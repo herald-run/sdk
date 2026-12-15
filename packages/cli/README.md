@@ -50,7 +50,7 @@ herald card close build   # or: herald card rm build
 Chat and agents:
 
 ```sh
-herald agents register ci --name 'CI bot' --about 'Runs the pipeline'
+herald agents register ci --name 'CI bot' --about 'Runs the pipeline' --chat --type deploy:'Deploy Main'
 herald chat send launch 'Deploy done' --title Launch --as ci
 herald chat read launch
 herald chat wait launch --timeout 10m

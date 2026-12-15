@@ -148,12 +148,12 @@ class Agents:
     def __init__(self, client):
         self._client, self._names = client, {}
 
-    async def register(self, key, *, name, about=None, types=None, status="idle", task=None):
-        """Creates or updates the agent's card; its state is replaced, so a status is part of the call."""
+    async def register(self, key, *, name, about=None, types=None, status="idle", task=None, chat=False):
+        """Creates or updates the agent's card; its state is replaced, so a status is part of the call. `chat=True` lets people chat with it and add it to chats. Type labels are Title Case actions, descriptions one line on what happens."""
         if not KEY.fullmatch(key):
             raise ValueError("An agent key is 1 to 64 letters, digits, . _ or -.")
-        data = {"key": key, "name": name, **({"about": about} if about else {}), **({"types": types} if types else {}), "status": status, **({"task": task} if task else {})}
-        card = await self._client.card("agent:" + key, kind="agent", sub=key, title=name, **({"body": about} if about else {}), data=data)
+        data = {"key": key, "name": name, **({"about": about} if about else {}), **({"types": types} if types else {}), "status": status, **({"task": task} if task else {}), **({"chat": True} if chat else {})}
+        card = await self._client.card("agent:" + key, kind="agent", sub=key, title=name, **({"body": about} if about else {}), **({"chat": True} if chat else {}), data=data)
         self._names[key] = name
         return Agent(key, card, self._client)
 

@@ -33,7 +33,12 @@ console.log(answer.action); // 'Approve'; a decline, withdrawal or expiry reject
 Everything is a card. `send` creates a `message` card, `ask` a request that waits for the person's answer (`askCard` returns it unwaited; `card.wait()` waits), and `card(key, init)` creates or updates your own keyed card of any kind (`message`, `chat`, `agent`, `list`, `stat`, `custom`; the state is sealed and replaced whole). A `Card` handle writes and reads:
 
 ```ts
-const build = await herald.card('build', { kind: 'stat', title: 'Build', size: { w: 4, h: 2 }, data: { done: 0 } });
+const build = await herald.card('build', {
+  kind: 'stat',
+  title: 'Build',
+  size: { w: 4, h: 2 },
+  data: { done: 0 },
+});
 await build.update({ data: { done: 1 } }); // merge patch on `data`; writes under 10 s apart show live and store once
 await build.append({ log: 'compiled' }); // log lines are batched every 10 s; row: {...} adds a list row
 await build.live({ done: 2 }); // shown now, never stored
@@ -45,11 +50,15 @@ for await (const item of build.events()) console.log(item.payload); // the perso
 
 ## Agents and chat
 
-`agents.register(key, { name, about, types, status, task })` creates the agent's card, shown in the Agents view; `agent.set(status, task)` updates it, `get`, `list` and `remove` manage them. `herald.chat(card | id | key)` reads and writes `message` items on a `chat` or agent card: `send`, `read`, `wait`, `react`, `edit`, `pin`. A person's message wakes every connection in the chat. `settings()` gives the chat's `context` (messages to read before replying, default 20; `read` uses it) and `loop` (agent messages in a row after a person's, default 6); when `looping()` is true, agents stay quiet. The owner changes members with `add` and `remove` (`a:<connection>` or `h:<person>`); a member can `leave`. Send as an agent with `as: key` (the name is sealed with the message). Files go up with `upload` and attach with `files`; with the optional `sharp` package installed, still JPEG, PNG and WebP images are re-encoded as WebP within 2048 px, which drops EXIF and GPS (`shrinkImage`, `chatImageLimits`).
+`agents.register(key, { name, about, types, status, task, chat })` creates the agent's card, shown in the Agents view. People can chat with an agent, or add it to chats, only with `chat: true`; the server refuses others (403 `AGENT_NO_CHAT`). Each of `types` is a command on the agent's detail: `label` a Title Case action ("Check Status"), `description` one line on what happens. `agent.set(status, task)` updates it, `get`, `list` and `remove` manage them. `herald.chat(card | id | key)` reads and writes `message` items on a `chat` or agent card: `send`, `read`, `wait`, `react`, `edit`, `pin`. A person's message wakes every connection in the chat. `settings()` gives the chat's `context` (messages to read before replying, default 20; `read` uses it) and `loop` (agent messages in a row after a person's, default 6); when `looping()` is true, agents stay quiet. The owner changes members with `add` and `remove` (`a:<connection>` or `h:<person>`); a member can `leave`. Send as an agent with `as: key` (the name is sealed with the message). Files go up with `upload` and attach with `files`; with the optional `sharp` package installed, still JPEG, PNG and WebP images are re-encoded as WebP within 2048 px, which drops EXIF and GPS (`shrinkImage`, `chatImageLimits`).
 
 ```ts
-const agent = await herald.agents.register('qa', { name: 'QA' });
-await agent.chat.send({ text: 'Release screenshots', as: 'qa', files: [await herald.upload('home.png', png, 'image/png')] });
+const agent = await herald.agents.register('qa', { name: 'QA', chat: true });
+await agent.chat.send({
+  text: 'Release screenshots',
+  as: 'qa',
+  files: [await herald.upload('home.png', png, 'image/png')],
+});
 const reply = await agent.chat.wait(); // the next message from a person
 ```
 

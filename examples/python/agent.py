@@ -6,7 +6,7 @@ from herald import Herald
 
 async def main():
     async with Herald() as herald:
-        agent = await herald.agents.register("example", name="Example agent", about="Repeats what it is told.")
+        agent = await herald.agents.register("example", name="Example agent", about="Repeats what it is told.", chat=True)
         print("Listening for messages (Ctrl+C stops)")
         while True:
             message = await agent.chat.wait()

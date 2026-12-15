@@ -89,6 +89,7 @@ const options = {
   member: { type: 'string', multiple: true },
   'reply-to': { type: 'string' },
   about: { type: 'string' },
+  chat: { type: 'boolean' },
   task: { type: 'string' },
 } as const;
 const globalOptions = ['help', 'version', 'json', 'profile', 'url', 'pin-file'];
@@ -480,6 +481,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
             json: values.json,
             name: values.name,
             about: values.about,
+            chat: values.chat,
             type: values.type,
             status: values.status,
             task: values.task,

@@ -32,7 +32,7 @@ async def main():
         await build.append(log="compiled")
 
         # Chat on an agent's card, and wake on a person's messages.
-        agent = await herald.agents.register("ci", name="CI", about="Runs checks")
+        agent = await herald.agents.register("ci", name="CI", about="Runs checks", chat=True)
         await agent.set("working", "tests")
         async for item in agent.card.events():
             print(item["payload"])
@@ -40,6 +40,6 @@ async def main():
 asyncio.run(main())
 ```
 
-Cards are dicts (`card.view`, `card.state`); `send` and `ask` take `title`, `body`, `files`, `media`, `tags`, `size`, `as_`, and for requests `fields`, `questions`, `schema`, `choices` or `actions`. `ask_card` returns the request without waiting (`await card.wait()`). `herald.chat(card)` reads and writes messages; `settings()` gives its `context` (messages to read, which `read` defaults to) and `loop` limit, `looping()` says when agents should stay quiet, and `add`, `remove` and `leave` change its members. Unlike the TypeScript client, state writes and log lines are stored at once, not coalesced.
+Cards are dicts (`card.view`, `card.state`); `send` and `ask` take `title`, `body`, `files`, `media`, `tags`, `size`, `as_`, and for requests `fields`, `questions`, `schema`, `choices` or `actions`. `ask_card` returns the request without waiting (`await card.wait()`). `herald.chat(card)` reads and writes messages; `settings()` gives its `context` (messages to read, which `read` defaults to) and `loop` limit, `looping()` says when agents should stay quiet, and `add`, `remove` and `leave` change its members. People chat with an agent, or add it to chats, only when it registers with `chat=True`. Its `types` are commands: `label` a Title Case action ("Check Status"), `description` one line on what happens. Unlike the TypeScript client, state writes and log lines are stored at once, not coalesced.
 
 Without asyncio, use `SyncHerald`, which has the same methods: `SyncHerald().send(title="Hi")`. Failures raise `HeraldError` with `status`, `code` and `retry_after`. Documentation: [herald.run/docs/python](https://herald.run/docs/python/); API reference: [herald.run/docs/api](https://herald.run/docs/api/). MIT licensed.

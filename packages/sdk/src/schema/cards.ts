@@ -134,8 +134,13 @@ export const cardDataSchemas: Partial<Record<CardKind, z.ZodType>> = {
     status: z.enum(agentStatuses).optional(),
     task: z.string().max(300).optional(),
     about: z.string().max(2000).optional(),
-    /** Request types the person can start from the agent's detail. */
+    /**
+     * Request types the person can start from the agent's detail: `label` a Title Case action
+     * ("Check Status"), `description` one line on what happens.
+     */
     types: z.array(requestTypeSchema).max(20).optional(),
+    /** People can chat with it and add it to chats; set with the card's `chat` (default false). */
+    chat: z.boolean().optional(),
   }),
   /**
    * `context`: the recent messages an agent reads before it replies. `loop`: agent messages in a
@@ -349,6 +354,8 @@ export const cardCreateSchema = z
     sub: agentKey.optional(),
     /** Extra members beyond the person and the owner, for group chats. */
     members: z.array(principalSchema).max(64).optional(),
+    /** Agent cards: people may chat with it and add its connection to chats. */
+    chat: z.literal(true).optional(),
     /** Team workspaces: the team, bound as `ctx.team`. */
     team: z.string().min(1).max(200).optional(),
     /** A secret offer: its value goes to a claiming device through the secret delivery routes. */
@@ -446,6 +453,8 @@ export interface CardRecord {
   parent?: string;
   /** The owner's agent that people's items wake. */
   sub?: string;
+  /** An agent card that takes chat. */
+  chat?: true;
   team?: string;
   secret?: boolean;
   secretDelivery?: 'offered' | 'claimed' | 'ready' | 'received';

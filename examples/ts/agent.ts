@@ -5,6 +5,7 @@ const herald = new Herald();
 const agent = await herald.agents.register('example', {
   name: 'Example agent',
   about: 'Repeats what it is told.',
+  chat: true,
 });
 console.log('Listening for messages (Ctrl+C stops)');
 for (;;) {

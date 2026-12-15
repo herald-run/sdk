@@ -9,7 +9,7 @@ from urllib.parse import quote
 from .http import HeraldError
 from .keyed import json_schema_fields, merge_patch, question_fields
 
-META = ("kind", "status", "deadline", "notify", "parent", "sub", "members", "team", "secret")
+META = ("kind", "status", "deadline", "notify", "parent", "sub", "members", "chat", "team", "secret")
 COMMON = ("title", "body", "files", "media", "tags", "size", "as", "notify", "team")
 ASK = ("actions", "choices", "multiple", "fields", "questions", "schema", "requiresReview", "deadline")
 
