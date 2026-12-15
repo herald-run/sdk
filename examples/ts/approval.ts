@@ -2,14 +2,9 @@
 import { Herald } from '@herald-run/sdk';
 
 const herald = new Herald();
-const answer = await herald.askAction({
-  title: 'Deploy to production?',
-  body: 'The checks passed.',
-  actions: [
-    { id: 'approve', label: 'Approve', values: {} },
-    { id: 'reject', label: 'Reject', values: {} },
-  ],
-  timeout: '10m',
-});
-console.log(answer.actionId);
-process.exit(answer.actionId === 'approve' ? 0 : 1);
+const answer = await herald.ask(
+  { title: 'Deploy to production?', body: 'The checks passed.', actions: ['Approve', 'Reject'] },
+  { timeout: 600 },
+);
+console.log(answer.action);
+process.exit(answer.action === 'Approve' ? 0 : 1);

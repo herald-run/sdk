@@ -2,6 +2,15 @@
 
 Client packages: `@herald-run/sdk`, `@herald-run/cli`, `@herald-run/mcp` and the `herald-run` Python package. Compatibility policy: https://herald.run/docs/api/.
 
+## Unreleased
+
+- Cards (breaking): everything is a card. `send` creates a `message` card and `ask` a request card; `ask` returns `{ action, values }` and rejects with 410 when the request is declined, withdrawn or expired. New `card(key, init)`, `createCard`, `getCard`, `cards`, `wakes`, `setHook` and `Card` handles (`set`, `update`, `live`, `append`, `items`, `events`, `lease`, `wait`, `close`, `remove`, `flush`); state is sealed, replaced whole and guarded by `stateRev`. Six kinds: `message`, `chat`, `agent`, `list`, `stat`, `custom`; sizes are free (`size: { w, h }`).
+- Agents and chat (breaking): an agent is an `agent` card (`agents.register`, `get`, `list`, `remove`, `agent.set(status, task)`); chat is `message` items on a `chat` or agent card (`herald.chat(target)`: `send`, `read`, `wait`, `react`, `edit`, `pin`). Rooms, presence, subagents, pins by key, forms in chat and `chat.group` are gone. `HERALD_AGENT` (option `agent`) names the `sub` a person's items wake.
+- Webhooks: `verifyWebhook` checks a `card.event` wake; set it with `setHook(url)`.
+- CLI (breaking): `send`, `ask`, `wait`, `card set|update|live|append|events|close|rm|get|list` (`--size 4x2`), `chat`, `agents`, `listen --exec`, `download --card`. Removed: `cancel`, `messages`, `search`, `show`, `thread`, `threads`, `logs`, `destinations`, `register`, `presence`, `subagents`, `watch`, `--key`, `--refuse-label`. Exit codes: 0 answered, 1 error, 2 usage, 3 expired, 4 declined or withdrawn.
+- MCP (breaking): tools `send`, `ask`, `wait`, `card_set`, `card_update`, `card_append`, `card_events`, `card_close`, `cards_list`, `card_get`, `download_file` (takes `card`), `chat_send`, `chat_read`, `chat_wait`, `chat_react`, `chat_edit`, `chat_pin`, `agent_register`, `presence_set`; the message, thread, task, subagent and room tools are removed.
+- Python: the same card API (`send`, `ask`, `ask_card`, `card`, `get_card`, `cards`, `chat`, `agents`); cards are dicts, and writes are stored at once rather than coalesced. Tasks, destinations and message threads are removed.
+
 ## 0.3.0-beta.8
 
 - Chat: `send` takes `files` (paths or `{ name, data, type? }`, exported `ChatFileInput`) and encrypts, uploads and attaches them in one call, up to 10 per message with `attachments` (`chatFileLimits`); the type comes from the name when absent. With the optional peer `sharp` installed, still JPEG, PNG and WebP images are always re-encoded as WebP within 2048 px, which drops EXIF and GPS (`shrinkImage`, `chatImageLimits`); animated images, other types, images `sharp` cannot decode, and every image without `sharp` are sent as they are, metadata included. CLI `chat send --attach` and MCP `chat_send` `paths` use it, so attached images get their type and show as an album.
