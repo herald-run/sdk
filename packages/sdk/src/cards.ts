@@ -1,5 +1,6 @@
-import type { KeyedSession } from './keyed.js';
+import { CHAT_CUT, type KeyedSession } from './keyed.js';
 import { HeraldError } from './http.js';
+import { E2eeError, UNVOUCHED } from './e2ee/index.js';
 import type { LiveSocket } from './socket.js';
 import {
   diffPatch,
@@ -88,6 +89,10 @@ const json = (v: unknown) => JSON.stringify(v);
 const bytes = (v: unknown) => new TextEncoder().encode(json(v)).length;
 const sameShape = (a: CardState, b: CardState) =>
   json({ ...a, data: undefined }) === json({ ...b, data: undefined });
+/** A team chat write that rereading the card and keys may fix. */
+const chatRetry = (e: unknown) =>
+  (e instanceof HeraldError && e.code === cardErrors.chatStale) ||
+  (e instanceof E2eeError && [UNVOUCHED, CHAT_CUT].includes(e.message));
 
 /**
  * Coalesces state writes: the first in a 10 s window is stored at once; later ones show as live
@@ -190,7 +195,7 @@ export class Card {
     this.#ctx = ctx;
     this.#view = view;
     this.#writes = new Coalescer({
-      store: (state) => this.#store(state),
+      store: (state) => this.#resealing(() => this.#store(state)),
       live: (patch) => this.live(patch),
     });
     if (view.state) this.#writes.stored(view.state);
@@ -218,7 +223,14 @@ export class Card {
     const agent = sub ?? ctx.agent;
     const keyed = key ? await keys.cardKey(key) : undefined;
     const id = keyed?.id ?? crypto.randomUUID();
-    const sealed = await keys.sealCard({ id, kind, team: wanted }, state);
+    // A team chat starts with head v1: this connection as owner, then the members.
+    const head = (await keys.teamChat({ kind }))
+      ? await keys.signHead({ id, team: wanted }, rest.members ?? [])
+      : undefined;
+    const target = head
+      ? { owner: head.head.owners[0], members: head.head.members.slice(1), chain: [head] }
+      : {};
+    const sealed = await keys.sealCard({ id, kind, team: wanted, ...target, draft: true }, state);
     const body: CardCreate = {
       id,
       ...(keyed && { key: keyed.key }),
@@ -228,10 +240,36 @@ export class Card {
       ...(sealed.team && { team: sealed.team }),
       files: sealed.files,
       sealed: sealed.sealed,
+      ...(head && { head }),
     };
-    const record = await ctx.request<CardRecord>('/cards', body, { idempotencyKey: id });
+    let record: CardRecord;
+    try {
+      record = await ctx.request<CardRecord>('/cards', body, { idempotencyKey: id });
+    } catch (error) {
+      if (!head || !keyed || !chatRetry(error)) throw error;
+      // This key's chat exists under a later head: store the state under that one.
+      const card = new Card(ctx, await keys.openCard(await ctx.request(path(id))));
+      await card.#resealing(() => card.#store(sealed.state));
+      return card;
+    }
     const view: CardView = { ...record, state: sealed.state, e2ee: true };
     return new Card(ctx, view);
+  }
+  /**
+   * Runs a write; for a team chat whose head, members, keys or policy moved (409 `CHAT_STALE`),
+   * rereads the card and keys, and the newest items (they vouch for heads), then runs it once more.
+   */
+  async #resealing<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (this.kind !== 'chat' || !chatRetry(error)) throw error;
+      await this.#ctx.keys().refresh();
+      await this.refresh();
+      if ((error as Error).message === UNVOUCHED)
+        await this.items({ before: Number.MAX_SAFE_INTEGER });
+      return write();
+    }
   }
   /** Rereads the card from the server. */
   async refresh(): Promise<CardView> {
@@ -252,10 +290,11 @@ export class Card {
   }
   /** Shows a JSON merge patch on `data` to viewers now, without storing it. Free. */
   async live(patch: unknown): Promise<void> {
-    const keys = this.#ctx.keys();
-    const rev = this.#view.stateRev;
-    const sealed = await keys.sealLive(this.#view, rev, { patch });
-    await this.#ctx.request(path(this.id) + '/live', { kind: 'patch', rev, sealed });
+    await this.#resealing(async () => {
+      const rev = this.#view.stateRev;
+      const sealed = await this.#ctx.keys().sealLive(this.#view, rev, { patch });
+      await this.#ctx.request(path(this.id) + '/live', { kind: 'patch', rev, sealed });
+    });
   }
   /** Stores pending state and log lines now. */
   async flush(): Promise<void> {
@@ -276,8 +315,12 @@ export class Card {
       // Only the owner writes state, so a stale revision means another copy of this client.
       if (retried || !(error instanceof HeraldError) || error.code !== cardErrors.stale)
         throw error;
-      const fresh = await this.#ctx.request<{ stateRev: number }>(path(this.id));
-      this.#view = { ...this.#view, stateRev: fresh.stateRev };
+      const fresh = await this.#ctx.request<CardRecord>(path(this.id));
+      this.#view = {
+        ...this.#view,
+        stateRev: fresh.stateRev,
+        ...(fresh.chain && { chain: fresh.chain, members: fresh.members }),
+      };
       await this.#store(state, true);
     }
   }
@@ -316,20 +359,22 @@ export class Card {
     payload: Record<string, unknown>,
     extra: { replyTo?: number; mentions?: string[]; sub?: string } = {},
   ): Promise<{ id: string; seq: number; at: string }> {
-    const item = await this.#ctx.keys().sealItem(this.#view, kind, payload);
-    const sub = extra.sub ?? this.#ctx.agent;
-    const body = {
-      ...item,
-      ...(sub && { sub }),
-      ...(extra.replyTo && { replyTo: extra.replyTo }),
-      ...(extra.mentions?.length && { mentions: extra.mentions }),
-    };
-    const sent = await this.#ctx.request<{ seq: number; at: string }>(
-      path(this.id) + '/items',
-      body,
-      { idempotencyKey: item.id },
-    );
-    return { id: item.id, ...sent };
+    return this.#resealing(async () => {
+      const item = await this.#ctx.keys().sealItem(this.#view, kind, payload);
+      const sub = extra.sub ?? this.#ctx.agent;
+      const body = {
+        ...item,
+        ...(sub && { sub }),
+        ...(extra.replyTo && { replyTo: extra.replyTo }),
+        ...(extra.mentions?.length && { mentions: extra.mentions }),
+      };
+      const sent = await this.#ctx.request<{ seq: number; at: string }>(
+        path(this.id) + '/items',
+        body,
+        { idempotencyKey: item.id },
+      );
+      return { id: item.id, ...sent };
+    });
   }
   /** Tells viewers this agent is typing. Free, never stored. */
   async typing(): Promise<void> {
@@ -495,15 +540,45 @@ export class Card {
     await this.flush();
     await this.#ctx.request(path(this.id) + '/close', {});
   }
-  /** A chat's owner adds or removes members (`a:<connection>` or `h:<person>`). */
+  /**
+   * A chat's owner adds or removes members (`a:<connection>` or `h:<person>`). A team chat's owner
+   * signs the next head and reseals the state under it.
+   */
   async members(change: { add?: string[]; remove?: string[] }): Promise<string[]> {
-    const record = await this.#ctx.request<CardRecord>(path(this.id) + '/members', change);
-    this.#view = { ...this.#view, members: record.members };
-    return record.members;
+    const keys = this.#ctx.keys();
+    if (!(await keys.teamChat(this.#view))) {
+      const record = await this.#ctx.request<CardRecord>(path(this.id) + '/members', change);
+      this.#view = { ...this.#view, members: record.members };
+      return record.members;
+    }
+    await this.#writes.flush();
+    return this.#resealing(async () => {
+      const view = this.#view;
+      const state = this.state;
+      if (!state) throw new HeraldError('The card state is not readable here.', 409, this.id);
+      const listed = [view.owner, ...view.members].filter((m) => !change.remove?.includes(m));
+      const head = await keys.signHead(view, [...listed, ...(change.add ?? [])]);
+      const members = head.head.members.filter((m) => m !== view.owner);
+      const chain = [...(view.chain ?? []), head];
+      const { sealed } = await keys.sealCard({ ...view, members, chain, draft: true }, state);
+      const record = await this.#ctx.request<CardRecord>(path(this.id) + '/members', {
+        ...change,
+        head,
+        state: sealed,
+      });
+      this.#view = { ...this.#view, ...record, state };
+      this.#writes.stored(state);
+      return record.members;
+    });
   }
-  /** Leaves a chat this client is a member of; its owner deletes it instead. */
+  /** Leaves a chat this client is a member of (a team chat: signing its removal); its owner deletes it instead. */
   async leave(): Promise<void> {
-    await this.#ctx.request(path(this.id) + '/members/me', undefined, { method: 'DELETE' });
+    const keys = this.#ctx.keys();
+    const team = await keys.teamChat(this.#view);
+    await this.#resealing(async () => {
+      const body = team ? { head: await keys.signHead(this.#view, 'leave') } : undefined;
+      await this.#ctx.request(path(this.id) + '/members/me', body, { method: 'DELETE' });
+    });
   }
   /** Deletes the card; pending writes are dropped. */
   async remove(): Promise<void> {

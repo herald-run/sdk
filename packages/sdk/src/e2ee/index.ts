@@ -10,6 +10,9 @@ export {
   isWorkspace,
   idempotencyDigest,
   MAX_CHAT_RECIPIENTS,
+  MAX_TEAM_CHAT_RECIPIENTS,
+  recipientCap,
+  TEAM_CHAT_CTX,
   threadDigest,
   MAX_PAYLOAD_BYTES,
   MAX_RECIPIENTS,
@@ -116,3 +119,21 @@ export {
   type ChatPolicy,
   type SignedChatPolicy,
 } from './chat-policy';
+export {
+  checkPin,
+  firstChatHead,
+  headHash,
+  MAX_HEAD_LINKS,
+  MAX_HEAD_MEMBERS,
+  nextChatHead,
+  signChatHead,
+  UNVOUCHED,
+  verifyChatCard,
+  type ChatCardRef,
+  type ChatHead,
+  type HeadKeys,
+  type HeadPins,
+  type SignedChatHead,
+  type VerifiedChatChain,
+} from './chat-head';
+export { chatDirectory, chatRecipients, shareHistory, vouches, type ChatDirectory } from './chat';

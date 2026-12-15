@@ -30,6 +30,8 @@ export const cardErrors = {
   stale: 'CARD_STALE',
   closed: 'CARD_CLOSED',
   boardStale: 'BOARD_STALE',
+  /** A team chat write sealed to an old head, recipient set or policy: refresh and reseal. */
+  chatStale: 'CHAT_STALE',
 } as const;
 
 /** Grids are 2 to 16 cells each way. */
@@ -330,9 +332,29 @@ const sealedWithin = (bytes: number, recipients = 16) =>
     // Base64url of the plaintext plus the AEAD tag, with room for the payload version.
     ct: sealedEnvelopeSchema.shape.ct.max(Math.ceil(((bytes + 64) * 4) / 3)),
   });
-export const cardEnvelopeSchema = sealedWithin(cardLimits.stateBytes);
-export const itemEnvelopeSchema = sealedWithin(cardLimits.itemBytes, 64);
-export const liveEnvelopeSchema = sealedWithin(cardLimits.liveBytes, 64);
+// Team chats seal to up to 128 keys; the server holds other contexts to their own caps.
+export const cardEnvelopeSchema = sealedWithin(cardLimits.stateBytes, 128);
+export const itemEnvelopeSchema = sealedWithin(cardLimits.itemBytes, 128);
+export const liveEnvelopeSchema = sealedWithin(cardLimits.liveBytes, 128);
+/** A team chat's membership version (`ChatHead` in the e2ee module), signed by the owner or a leaver. */
+export const signedChatHeadSchema = z
+  .object({
+    head: z
+      .object({
+        room: uuid,
+        version: z.number().int().min(1).max(100),
+        prev: z.union([z.literal(''), b64u(43)]),
+        owners: z.array(principalSchema).length(1),
+        members: z.array(principalSchema).min(1).max(64),
+        team: z.string().min(1).max(200),
+      })
+      .strict(),
+    by: principalSchema,
+    from: b64u(22),
+    sig: b64u(86),
+  })
+  .strict();
+export type SignedChatHeadInput = z.infer<typeof signedChatHeadSchema>;
 const fileIds = z.array(uuid).max(30).default([]);
 /**
  * `POST /cards`: creates a card, or replaces the state of the caller's card with the same `key`
@@ -363,6 +385,8 @@ export const cardCreateSchema = z
     /** Uploaded files the sealed state references. */
     files: fileIds,
     sealed: cardEnvelopeSchema,
+    /** Team chats: head v1, signed by the creator, listing it and `members`. */
+    head: signedChatHeadSchema.optional(),
   })
   .strict();
 export type CardCreate = z.input<typeof cardCreateSchema>;
@@ -427,15 +451,38 @@ export const cardFlagsSchema = z
   .object({ archived: z.boolean(), muted: z.boolean(), pinned: z.boolean() })
   .partial()
   .strict();
-/** `POST /cards/:id/members`: the owner adds or removes a chat's members. */
+/**
+ * `POST /cards/:id/members`: the owner adds or removes a chat's members. Team chats send the next
+ * signed `head`, whose members replace the list, and the `state` resealed under it; 409
+ * `CHAT_STALE` when the head moved meanwhile.
+ */
 export const chatMembersSchema = z
   .object({
     add: z.array(principalSchema).min(1).max(64),
     remove: z.array(principalSchema).min(1).max(64),
+    head: signedChatHeadSchema,
+    state: cardEnvelopeSchema,
   })
   .partial()
   .strict()
-  .refine((v) => v.add || v.remove, 'Add or remove a member.');
+  .refine((v) => v.add || v.remove || v.head, 'Add or remove a member.')
+  .refine((v) => !v.head === !v.state, 'A head comes with the resealed state.');
+/** `DELETE /cards/:id/members/me`: team chats send the leaver's signed self-removal head. */
+export const chatLeaveSchema = z.object({ head: signedChatHeadSchema }).strict();
+/**
+ * `POST /cards/:id/history`: a person member shares items they were sealed directly (after their
+ * own `joined`) up to `member`'s `joined`, each re-wrapped to that member's key.
+ */
+export const chatHistorySchema = z
+  .object({
+    member: principalSchema,
+    grants: z
+      .array(z.object({ seq: z.number().int().positive(), wrap: recipientSchema }).strict())
+      .min(1)
+      .max(500),
+  })
+  .strict();
+export type ChatHistory = z.infer<typeof chatHistorySchema>;
 /** `POST /cards/read`. */
 export const readMarksSchema = z.object({ ids: z.array(uuid).min(1).max(500) }).strict();
 
@@ -456,6 +503,10 @@ export interface CardRecord {
   /** An agent card that takes chat. */
   chat?: true;
   team?: string;
+  /** Team chats: every signed head, oldest first. */
+  chain?: SignedChatHeadInput[];
+  /** Team chats: the caller's join; earlier items are served only when shared. */
+  joined?: number;
   secret?: boolean;
   secretDelivery?: 'offered' | 'claimed' | 'ready' | 'received';
   state: z.infer<typeof cardEnvelopeSchema> | null;

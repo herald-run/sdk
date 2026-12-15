@@ -2,6 +2,9 @@ import { z } from 'zod';
 import * as e2ee from './e2ee/index.js';
 import {
   E2eeError,
+  type ChatDirectory,
+  type SignedChatHead,
+  type SignedChatPolicy,
   type CheckedCertificate,
   type KeySet,
   type RecipientKey,
@@ -53,6 +56,21 @@ type State = {
   ws?: VerifiedWorkspace;
   certs: Map<string, CheckedCertificate>;
   mine?: CheckedCertificate;
+  /** This connection's principal, `a:<connection>`. */
+  self?: string;
+  /** Verified certificates by connection ID. */
+  agents: Map<string, CheckedCertificate>;
+};
+/** What a team chat write or read needs of its card. */
+type ChatCard = {
+  id: string;
+  kind?: CardKind;
+  owner?: string;
+  team?: string;
+  members?: string[];
+  chain?: SignedChatHead[];
+  /** A chain with a head the server has not accepted yet: verified, never pinned. */
+  draft?: true;
 };
 /** A team workspace as this token sees it. */
 export type WorkspaceInfo = {
@@ -70,11 +88,15 @@ export type KeyedOptions = {
   pin?: WorkspacePin;
   /** Called when a newer pin was verified, to store it with the token. */
   onPin?: (pin: WorkspacePin) => void;
+  /** Fetches `GET /chats/policy`; without it team chats seal as if `adminRead` were off. */
+  policy?: () => Promise<{ policy: SignedChatPolicy | null }>;
 };
 type Payload = Record<string, unknown>;
 /** Picks the one kid allowed to sign an envelope, from the verified directory. */
 type SignerOf = (s: State, env?: SealedEnvelope) => string | undefined;
 const NO_ENTRY = 'No recipient entry for these keys.';
+/** An item named a head the served chain lacks: the chain may have been cut back. */
+export const CHAT_CUT = 'The chat names a head its chain lacks.';
 const fileList = z.array(fileSchema).max(30).optional();
 const fail = (message: string): never => {
   throw new E2eeError(message);
@@ -91,6 +113,10 @@ export class KeyedSession {
   #options: KeyedOptions;
   /** Record IDs → their team: set at send time or from a verified envelope's `ctx.team` only. */
   #teams = new Map<string, string>();
+  /** Team chats: heads verified per card, heads verified people's items vouched for, and heads items named that the chain lacked. */
+  #pins = new Map<string, { version: number; hash: string }>();
+  #vouched = new Set<string>();
+  #unknown = new Map<string, Set<string>>();
   constructor(
     seed: string,
     fingerprint: string,
@@ -156,6 +182,7 @@ export class KeyedSession {
       kids,
       boxes,
       certs: new Map(),
+      agents: new Map(),
     };
   }
   /** A team workspace: chain and roster under the pinned root, member-certified integrations. */
@@ -166,7 +193,8 @@ export class KeyedSession {
     const signers = new Map<string, string>(),
       kids = new Map<string, string>(),
       boxes = new Map<string, string>(),
-      certs = new Map<string, CheckedCertificate>();
+      certs = new Map<string, CheckedCertificate>(),
+      agents = new Map<string, CheckedCertificate>();
     for (const cert of directory.certificates) {
       const checked = await e2ee.verifyWorkspaceCertificate(cert, ws).catch(() => {});
       if (!checked) continue;
@@ -174,6 +202,7 @@ export class KeyedSession {
       boxes.set(checked.kid, checked.box);
       kids.set(cert.integrationId, checked.kid);
       certs.set(checked.kid, checked);
+      agents.set(cert.integrationId, checked);
     }
     // A certificate newer than the roster fails above, so a server cannot roll this token back.
     const mine = certs.get(me.kid);
@@ -181,6 +210,7 @@ export class KeyedSession {
     const pin = this.#options.pin;
     if (!pin || pin.epoch !== ws.pin.epoch || pin.n !== ws.pin.n)
       this.#setPin({ ...ws.pin, ...(pin?.policy !== undefined && { policy: pin.policy }) });
+    const self = [...kids].find(([, kid]) => kid === me.kid)?.[0];
     return {
       directory,
       account: ws.workspace,
@@ -194,6 +224,8 @@ export class KeyedSession {
       ws,
       certs,
       mine,
+      ...(self && { self: 'a:' + self }),
+      agents,
     };
   }
   #setPin(pin: WorkspacePin) {
@@ -339,16 +371,113 @@ export class KeyedSession {
     ctx: Record<string, string | number> & { t: string },
     team: string | undefined,
     limit: number,
+    chat?: ChatCard,
   ) => {
     if (utf8(JSON.stringify(payload)).length > limit)
       throw new HeraldError(`Content is larger than ${limit} bytes.`, 413);
+    let to: RecipientKey[];
+    if (chat) {
+      // Team chats seal to the verified head's members and observers, never to a team key.
+      const dir = await this.#chats(s);
+      const c = await this.#chain(s, chat);
+      if (!c.listed.includes(s.self!)) fail('This connection is not a member of the chat.');
+      for (const h of this.#unknown.get(chat.id) ?? []) if (!c.heads.has(h)) fail(CHAT_CUT);
+      ctx = { ...ctx, head: c.tip, ...(ctx.t !== 'chatlive' && { policy: this.pin?.policy ?? 0 }) };
+      to = e2ee.chatRecipients(dir, c.head, c.listed);
+    } else to = this.#to(s, team);
     return e2ee.seal({
       payload,
       ctx: { ...ctx, account: s.account, ...(team ? { team } : {}) },
       signer: s.me,
-      to: this.#to(s, team),
+      to,
     });
   };
+  /**
+   * A team chat's verified chain, and the members the server lists (within its head). `read`
+   * skips vouching, which only sending needs; rollback, fork and signatures are always checked.
+   */
+  async #chain(s: State, card: ChatCard, read = false) {
+    const chain = card.chain ?? fail('The chat has no head.');
+    const ref = {
+      id: card.id,
+      owner: card.owner ?? fail('The chat has no owner.'),
+      team: card.team ?? fail('The record has no team.'),
+    };
+    const c = await e2ee.verifyChatCard(e2ee.chatDirectory(s.ws!, s.agents), ref, chain, {
+      pin: this.#pins.get(card.id),
+      vouched: (h) => read || this.#vouched.has(card.id + ' ' + h),
+    });
+    const pins = {
+      get: (id: string) => this.#pins.get(id),
+      set: (id: string, pin: { version: number; hash: string }) =>
+        !read && !card.draft && this.#pins.set(id, pin),
+    };
+    await e2ee.checkPin(pins, card.id, chain, c.tip);
+    const listed = [ref.owner, ...(card.members ?? [])];
+    if (listed.some((p) => !c.head.members.includes(p)))
+      fail('The server lists a chat member its head does not.');
+    return { ...c, listed };
+  }
+  #policies = new WeakMap<State, Promise<ChatDirectory>>();
+  /**
+   * Team chat recipients under the chat policy in force, fetched once per key load: signed by the
+   * current head, never below the pinned floor (which it raises).
+   */
+  #chats(s: State): Promise<ChatDirectory> {
+    let dir = this.#policies.get(s);
+    if (!dir) {
+      dir = (async () => {
+        const pin = this.#options.pin;
+        const signed = await this.#options.policy?.().catch(() => null);
+        const policy = await e2ee.verifyChatPolicy(s.ws!, signed?.policy, pin?.policy ?? 0);
+        if (pin && policy && policy.version > (pin.policy ?? 0))
+          this.#setPin({ ...pin, policy: policy.version });
+        return e2ee.chatDirectory(s.ws!, s.agents, policy);
+      })();
+      this.#policies.set(s, dir);
+      dir.catch(() => this.#policies.delete(s));
+    }
+    return dir;
+  }
+  #teamChat = (s: State, card: { kind?: CardKind }) => !!s.ws && card.kind === 'chat';
+  /** Checks a team chat envelope's signer is on the head it names, which the chain must hold. */
+  #onHead(card: ChatCard, heads: Map<string, string[]>, env: SealedEnvelope, sender: string) {
+    const head = String(env.ctx.head);
+    const members = heads.get(head);
+    if (!members) {
+      this.#unknown.set(card.id, (this.#unknown.get(card.id) ?? new Set()).add(head));
+      fail(CHAT_CUT);
+    }
+    if (!members!.includes(sender)) fail('The sender is not on that chat head.');
+  }
+  /**
+   * Signs a team chat's next head listing `members`, or this connection's removal (`leave`): on
+   * a card without a chain, its first head with this connection as owner.
+   */
+  async signHead(card: ChatCard, members: string[] | 'leave'): Promise<SignedChatHead> {
+    const s = await this.state();
+    if (!s.ws || !s.self) fail('Signed heads are for team chats.');
+    let head: e2ee.ChatHead;
+    if (card.chain?.length) {
+      const tip = (await this.#chain(s, card)).head;
+      const next = members === 'leave' ? tip.members.filter((m) => m !== s.self) : members;
+      head = await e2ee.nextChatHead(tip, next);
+    } else if (members === 'leave') return fail('The chat has no head.');
+    else {
+      const team = this.#teams.get(card.id) ?? this.#team(s, card.team)!;
+      this.#teams.set(card.id, team);
+      head = e2ee.firstChatHead({ id: card.id, owner: s.self!, team }, members);
+    }
+    return e2ee.signChatHead({ account: s.account, principal: s.self!, signer: s.me }, head);
+  }
+  /** Whether `card` is a team chat, sealed per member under signed heads. */
+  async teamChat(card: { kind?: CardKind }): Promise<boolean> {
+    return this.#teamChat(await this.state(), card);
+  }
+  /** Rereads the key directory and chat policy now, as after 409 `CHAT_STALE`. */
+  async refresh(): Promise<void> {
+    await this.state('force');
+  }
   /** Checks a state against its kind and adds the keys of its files; 400 when it does not fit. */
   cardState(kind: CardKind, input: unknown): CardState {
     try {
@@ -364,15 +493,18 @@ export class KeyedSession {
    * or slug; a new card takes the connection's default team.
    */
   async sealCard(
-    card: { id: string; kind: CardKind; team?: string },
+    card: ChatCard & { kind: CardKind },
     input: unknown,
   ): Promise<{ sealed: SealedEnvelope; files: string[]; team?: string; state: CardState }> {
     const s = await this.state();
     const state = this.cardState(card.kind, input);
     const team = this.#teams.get(card.id) ?? this.#team(s, card.team);
     if (team) this.#teams.set(card.id, team);
-    const ctx = { t: 'card', id: card.id, kind: card.kind };
-    const sealed = await this.#seal(s, state, ctx, team, cardLimits.stateBytes);
+    const chat = this.#teamChat(s, card) ? { ...card, team } : undefined;
+    const ctx: Record<string, string> & { t: string } = chat
+      ? { t: 'chatcard', id: card.id }
+      : { t: 'card', id: card.id, kind: card.kind };
+    const sealed = await this.#seal(s, state, ctx, team, cardLimits.stateBytes, chat);
     return { sealed, files: (state.files || []).map((f) => f.id), team, state };
   }
   /**
@@ -387,7 +519,14 @@ export class KeyedSession {
       if (!state) fail('The card has no sealed state.');
       if (ws && !mine!.teams.includes(record.team as string))
         fail('The card is outside the teams this connection is certified for.');
-      const expect = { t: 'card', id: record.id, kind: record.kind, team: record.team };
+      const chat = ws && record.kind === 'chat';
+      if (chat) {
+        const { heads } = await this.#chain(await this.state(), record, true);
+        if (!heads.has(String(state!.ctx.head))) fail(CHAT_CUT);
+      }
+      const expect = chat
+        ? { t: 'chatcard', id: record.id, team: record.team }
+        : { t: 'card', id: record.id, kind: record.kind, team: record.team };
       const opened = await this.#openFrom(state!, expect, record.owner);
       const parsed = cardStateSchemaFor(record.kind).safeParse(opened);
       if (!parsed.success) fail('Malformed card state.');
@@ -401,7 +540,7 @@ export class KeyedSession {
   }
   /** Seals an item for a card this session opened or created (`ctx.t = "item"`). */
   async sealItem(
-    card: { id: string; kind: CardKind; team?: string },
+    card: ChatCard & { kind: CardKind },
     kind: ItemKind,
     payload: Payload,
     id: string = crypto.randomUUID(),
@@ -414,8 +553,10 @@ export class KeyedSession {
     const parsed = schema.safeParse(withFiles);
     if (!parsed.success) throw new HeraldError(z.prettifyError(parsed.error), 400);
     const team = this.#teams.get(card.id) ?? (s.ws ? this.#team(s, card.team) : undefined);
-    const ctx = { t: 'item', card: card.id, id, kind };
-    const sealed = await this.#seal(s, parsed.data as Payload, ctx, team, cardLimits.itemBytes);
+    const chat = this.#teamChat(s, card) ? { ...card, team } : undefined;
+    const ctx = { t: chat ? 'chatitem' : 'item', card: card.id, id, kind };
+    const data = parsed.data as Payload;
+    const sealed = await this.#seal(s, data, ctx, team, cardLimits.itemBytes, chat);
     const files = ((parsed.data as { files?: CardFile[] }).files || []).map((f) => f.id);
     return { id, kind, sealed, files };
   }
@@ -432,14 +573,29 @@ export class KeyedSession {
         fail('Only a person sends this item.');
       if (ownerItemKinds.includes(record.kind) && record.sender !== card.owner)
         fail("Only the card's owner sends this item.");
+      const s = await this.state();
+      const chat = this.#teamChat(s, card) ? await this.#chain(s, card, true) : undefined;
       const expect = {
-        t: 'item',
+        t: chat ? 'chatitem' : 'item',
         card: card.id,
         id: record.id,
         kind: record.kind,
         team: card.team,
       };
       const opened = await this.#openFrom(sealed, expect, record.sender);
+      if (chat) {
+        this.#onHead(card, chat.heads, sealed, record.sender);
+        // A person's verified item vouches for its head, and raises the policy floor to its own.
+        if (record.sender.startsWith('h:')) {
+          this.#vouched.add(card.id + ' ' + String(sealed.ctx.head));
+          const seen = Number(sealed.ctx.policy);
+          const pin = this.pin;
+          if (pin && seen > (pin.policy ?? 0)) {
+            this.#setPin({ ...pin, policy: seen });
+            this.#state = undefined;
+          }
+        }
+      }
       const parsed = itemSchema(record.kind).safeParse(opened);
       if (!parsed.success) fail('Malformed item.');
       const payload = parsed.data as ItemPayload;
@@ -453,15 +609,22 @@ export class KeyedSession {
     }
   }
   /** Seals a live frame's payload: a data patch on state revision `rev`, or presence. */
-  async sealLive(card: { id: string; team?: string }, rev: number, payload: Payload) {
+  async sealLive(card: ChatCard, rev: number, payload: Payload) {
     const s = await this.state();
     const team = this.#teams.get(card.id) ?? (s.ws ? this.#team(s, card.team) : undefined);
-    return this.#seal(s, payload, { t: 'live', card: card.id, rev }, team, cardLimits.liveBytes);
+    const chat = this.#teamChat(s, card) ? { ...card, team } : undefined;
+    const ctx = { t: chat ? 'chatlive' : 'live', card: card.id, rev };
+    return this.#seal(s, payload, ctx, team, cardLimits.liveBytes, chat);
   }
   /** Opens a live frame from card member `from`. */
-  openLive(card: CardView, frame: { from: string; rev?: number; sealed: SealedEnvelope }) {
-    const expect = { t: 'live', card: card.id, rev: frame.rev ?? 0, team: card.team };
-    return this.#openFrom(frame.sealed, expect, frame.from);
+  async openLive(card: CardView, frame: { from: string; rev?: number; sealed: SealedEnvelope }) {
+    const s = await this.state();
+    const chat = this.#teamChat(s, card) ? await this.#chain(s, card, true) : undefined;
+    const t = chat ? 'chatlive' : 'live';
+    const expect = { t, card: card.id, rev: frame.rev ?? 0, team: card.team };
+    const opened = await this.#openFrom(frame.sealed, expect, frame.from);
+    if (chat) this.#onHead(card, chat.heads, frame.sealed, frame.from);
+    return opened;
   }
   /** A secret field's text, or a secret file field's attachments (their keys are learned). */
   async openSecret(

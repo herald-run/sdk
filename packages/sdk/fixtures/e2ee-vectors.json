@@ -2633,5 +2633,257 @@
       "name": "Build agent"
     },
     "sig": "qXVZk6JQjenbbbfrFovoEAdV-ezBKG65UA6GguRAAoXzycddrisDjS0Pk82bndKZlDjC8lpS1YBOh0t9hOgSCg"
+  },
+  "chat": {
+    "card": {
+      "id": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+      "owner": "h:user-ana",
+      "team": "team-ops"
+    },
+    "chain": [
+      {
+        "head": {
+          "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+          "version": 1,
+          "prev": "",
+          "owners": ["h:user-ana"],
+          "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+          "team": "team-ops"
+        },
+        "by": "h:user-ana",
+        "from": "cavz5fbqGZ7D48qsT2EmAA",
+        "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+      },
+      {
+        "head": {
+          "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+          "version": 2,
+          "prev": "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+          "owners": ["h:user-ana"],
+          "members": ["h:user-ana", "h:user-ben", "a:integration"],
+          "team": "team-ops"
+        },
+        "by": "h:user-ana",
+        "from": "cavz5fbqGZ7D48qsT2EmAA",
+        "sig": "GBc7WxzGZewlRkrrTfl5VHGhxMkxImg9W7nVLilgM8oLv26OJqLsKyzfirUY8OdtUP6WlNd2UOXNsjaFpRsdCw"
+      },
+      {
+        "head": {
+          "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+          "version": 3,
+          "prev": "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+          "owners": ["h:user-ana"],
+          "members": ["h:user-ana", "a:integration"],
+          "team": "team-ops"
+        },
+        "by": "h:user-ben",
+        "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+        "sig": "NbbCxsHWVUIxEuJMvd05QZAzuoMCOY5Y1o9gwyFy-hfVOhagKmvf--vChi6eje1n93iPKolOcxvZbZH-fkpcAA"
+      }
+    ],
+    "hashes": [
+      "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+      "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+      "7ymzNDIxx-hP7Ks5hISRJ7GCG0nW4_oMXhc7ogk7U50"
+    ],
+    "recipients": ["eaGsweu9W39LT2lzbwWnCA", "zvBQxct5ooE560WWTP5tBA"],
+    "expectedRecipients": ["eaGsweu9W39LT2lzbwWnCA", "zvBQxct5ooE560WWTP5tBA"],
+    "random": [
+      "tFh6IHsaK8Vc-RVJmb16Z7hidtemTfvyj14bAbRR1lQ",
+      "874wt-tGcvmziCWz",
+      "thsT9VhczLFCuH4R55pd_aErx2bSd6AymT8q7m9jv-c",
+      "o-IoG1sIVbtp7y-2E76sr0rSM6vqTzyYV0oKAsmp8to"
+    ],
+    "item": {
+      "v": 1,
+      "ctx": {
+        "t": "chatitem",
+        "account": "ws_vectors",
+        "card": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+        "id": "5d1c2b3a-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+        "kind": "message",
+        "head": "7ymzNDIxx-hP7Ks5hISRJ7GCG0nW4_oMXhc7ogk7U50",
+        "team": "team-ops",
+        "policy": 0
+      },
+      "from": "cavz5fbqGZ7D48qsT2EmAA",
+      "to": [
+        {
+          "kid": "eaGsweu9W39LT2lzbwWnCA",
+          "enc": "tg9FX5dLEcSKvIBBal3ac_5imsdsg8xwQI1TUFpTPwc",
+          "key": "8ox5S8jyTCH3UawKayirbU4HxJQ7VfS6vD2MAJ2ROdclC_0DS-vx3sfMKmZ7zA8e"
+        },
+        {
+          "kid": "zvBQxct5ooE560WWTP5tBA",
+          "enc": "0sL5brX52JDWqdcUeAvHfJml1CT9H4l5jXKFFfBB4Hc",
+          "key": "G7j7bsJuAuRK4JYcjMr67JRyU0yTr89Hnmsg6cNGfe8YJVaX0RTXs8njwra6fUXx"
+        }
+      ],
+      "iv": "874wt-tGcvmziCWz",
+      "ct": "xUJnxlh0bYhCT_BlGlxiC3aMsY3Hx7ODS3DLp6z-78aamDiqUtM",
+      "sig": "19aVUtfXypSBHAvUzcq2vBj9ZkvvUM-pLjstyQHY7k3W1Sq7di813Or2vAx0oMTWpkuPc8C2SaEzpPlT7mL3AA"
+    },
+    "negative": [
+      {
+        "name": "non-owner adds",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 2,
+              "prev": "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "PcCYa5mG6N0-ddOpAvGEjec8f6jHj5b1-v0hQTDLdykVWGlzSsFErCVccx9ERpuJN3a4jO-dPMN3adRkGf0GDg"
+          }
+        ]
+      },
+      {
+        "name": "member removes another",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 2,
+              "prev": "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "GBc7WxzGZewlRkrrTfl5VHGhxMkxImg9W7nVLilgM8oLv26OJqLsKyzfirUY8OdtUP6WlNd2UOXNsjaFpRsdCw"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 3,
+              "prev": "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "zkIloBCzd6HPrnzAWpV3DRruCUbMJ-An6klZRyBEtzQexnmWxQe3jxptPyX9oMRemARM0KyGZmiAY6AaNyscBQ"
+          }
+        ]
+      },
+      {
+        "name": "owner changes",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ben"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "1WVdxrFFLNTvH8wcm2JW6CYkplNYHMvcN3MD0xveXOtfVLV7RwfFhmUwhQoPjXJt1sfULyBNWobFSiQRSTxfAg"
+          }
+        ]
+      },
+      {
+        "name": "gap",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 3,
+              "prev": "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "a:integration"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "NbbCxsHWVUIxEuJMvd05QZAzuoMCOY5Y1o9gwyFy-hfVOhagKmvf--vChi6eje1n93iPKolOcxvZbZH-fkpcAA"
+          }
+        ]
+      },
+      {
+        "name": "v1 by a member",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "79vAZn5Ug6zTLDqShnFvBeGiy8Nm4CFPsC2TSfC73NPoyvZNjbYoNYBAaMr-Mex8Q3p5XzrzJoxy0VRExknFCA"
+          }
+        ]
+      },
+      {
+        "name": "bad signature",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "GBc7WxzGZewlRkrrTfl5VHGhxMkxImg9W7nVLilgM8oLv26OJqLsKyzfirUY8OdtUP6WlNd2UOXNsjaFpRsdCw"
+          }
+        ]
+      }
+    ]
   }
 }

@@ -222,3 +222,29 @@ it('verifies and opens the workspace vectors', async () => {
   ).rejects.toThrow('Bad join proof');
   await e2ee.verifyReceiver(w.receiver.sig, ana.identity.signPub, w.receiver.claim);
 });
+it('verifies the team chat vectors and refuses their broken chains', async () => {
+  const W = committed.workspace,
+    C = committed.chat;
+  const ws = await e2ee.verifyWorkspace({ chain: W.chain, roster: W.roster }, W.fingerprint);
+  const agents = new Map();
+  for (const c of W.certificates)
+    agents.set(c.name, await e2ee.verifyWorkspaceCertificate(c.certificate, ws));
+  const dir = e2ee.chatDirectory(ws, agents);
+  const { tip, head } = await e2ee.verifyChatCard(dir, C.card, C.chain);
+  expect(tip).toBe(C.hashes.at(-1));
+  const to = e2ee.chatRecipients(dir, head, [C.card.owner, 'a:integration']);
+  expect(to.map((k) => k.kid)).toEqual(C.expectedRecipients);
+  expect(C.recipients).toEqual(C.expectedRecipients);
+  const integration = await e2ee.keySet(
+    committed.keySets.find((s: { name: string }) => s.name === 'integration').seed,
+  );
+  const ana = ws.members.get('user-ana')!;
+  const opened = await e2ee.open(C.item, {
+    recipients: [integration],
+    signers: (kid) => (kid === ana.kid ? ana.identity : undefined),
+    expect: { t: 'chatitem', account: W.workspace, head: tip, team: 'team-ops' },
+  });
+  expect(opened).toMatchObject({ text: 'hello' });
+  for (const n of C.negative)
+    await expect(e2ee.verifyChatCard(dir, C.card, n.chain), n.name).rejects.toThrow();
+});

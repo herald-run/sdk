@@ -173,11 +173,11 @@ it('pins card, item, live and board contexts in personal and team accounts', asy
     [{ t: 'live', account, card: message }, 'Invalid ctx.rev'],
   ];
   for (const [ctx, error] of bad) expect(() => checkCtx(ctx), error).toThrow(error);
-  // Items reach up to 64 recipients, like their wire schema; card state stays at 16.
+  // Items reach up to 64 recipients and card state 16; the wire schemas take team chats' 128.
   const many = Array(17).fill(inbox);
   const sealedItem = await seal({ payload, ctx: good[1], signer: integration, to: many });
   expect(itemEnvelopeSchema.safeParse(sealedItem).success).toBe(true);
-  expect(cardEnvelopeSchema.safeParse(sealedItem).success).toBe(false);
+  expect(cardEnvelopeSchema.safeParse(sealedItem).success).toBe(true);
   await expect(seal({ payload, ctx: good[0], signer: integration, to: many })).rejects.toThrow(
     'Seal to 1 to 16 recipients',
   );

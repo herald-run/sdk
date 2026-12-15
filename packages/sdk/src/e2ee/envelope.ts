@@ -44,9 +44,13 @@ const CTX: Record<string, Record<string, 'string' | 'number' | 'uuid' | 'text'>>
   item: { card: 'uuid', id: 'uuid', kind: 'string' },
   live: { card: 'uuid', rev: 'number' },
   board: { principal: 'string' },
+  // Team chats: workspace only, bound to the card's signed head (see `chat-head.ts`).
+  chatcard: {},
+  chatitem: {},
+  chatlive: {},
 };
 /** Fields a `ws_` (team workspace) account's contexts add; forbidden elsewhere. */
-const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
+const WORKSPACE: Record<string, Record<string, 'string' | 'number' | 'uuid'>> = {
   message: { team: 'string' },
   log: { team: 'string' },
   result: { team: 'string' },
@@ -62,6 +66,16 @@ const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
   item: { team: 'string' },
   live: { team: 'string' },
   // `board` adds nothing: it is the member's own, bound by `principal`.
+  chatcard: { id: 'uuid', head: 'string', team: 'string', policy: 'number' },
+  chatitem: {
+    card: 'uuid',
+    id: 'uuid',
+    kind: 'string',
+    head: 'string',
+    team: 'string',
+    policy: 'number',
+  },
+  chatlive: { card: 'uuid', rev: 'number', head: 'string', team: 'string' },
 };
 /** Team workspace ids start with `ws_`; personal account ids never do. */
 export const isWorkspace = (account: unknown) =>
@@ -70,10 +84,23 @@ const KEY_INFO = utf8('herald/e2ee/v1 key');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Largest payload JSON, in UTF-8 bytes, whose ciphertext fits the envelope schema. */
 export const MAX_PAYLOAD_BYTES = 134_984;
-/** Recipient caps: chat rooms, card items and live frames reach every member; the rest 16. */
+/**
+ * Recipient caps: chat rooms, card items and live frames reach every member; the rest 16. Team
+ * chats seal to each member and observer: 64 members plus observers.
+ */
 export const MAX_RECIPIENTS = 16;
 export const MAX_CHAT_RECIPIENTS = 64;
+export const MAX_TEAM_CHAT_RECIPIENTS = 128;
 const WIDE = ['chat', 'item', 'live'];
+/** Context types of team chat cards, their items and live frames. */
+export const TEAM_CHAT_CTX = ['chatcard', 'chatitem', 'chatlive'];
+/** The most recipients an envelope of context type `t` takes. */
+export const recipientCap = (t: string) =>
+  TEAM_CHAT_CTX.includes(t)
+    ? MAX_TEAM_CHAT_RECIPIENTS
+    : WIDE.includes(t)
+      ? MAX_CHAT_RECIPIENTS
+      : MAX_RECIPIENTS;
 export function checkCtx(ctx: Ctx, expect?: Expect) {
   if (!ctx || typeof ctx !== 'object' || !Object.hasOwn(CTX, ctx.t)) fail('Unknown context type.');
   const ws = isWorkspace(ctx.account);
@@ -172,7 +199,7 @@ export async function seal(input: {
 }): Promise<SealedEnvelope> {
   const { signer, to } = input;
   const { ctx } = input;
-  const cap = WIDE.includes(ctx?.t) ? MAX_CHAT_RECIPIENTS : MAX_RECIPIENTS;
+  const cap = recipientCap(ctx?.t);
   if (!to.length || to.length > cap) fail(`Seal to 1 to ${cap} recipients.`);
   checkCtx(ctx);
   const payload = withVersion(input.payload);

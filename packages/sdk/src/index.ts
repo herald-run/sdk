@@ -240,6 +240,7 @@ export class Herald {
             options.pin ??
             (process.env.HERALD_PIN ? parseWorkspacePin(process.env.HERALD_PIN) : undefined),
           onPin: options.onPin,
+          policy: () => this.request('/chats/policy'),
         },
       );
     this.workspaceId = options.workspace;
