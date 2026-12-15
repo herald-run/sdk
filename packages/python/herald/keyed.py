@@ -10,6 +10,8 @@ from .e2ee import E2eeError
 from .http import HeraldError
 
 NO_ENTRY = "No recipient entry for these keys."
+# An item named a head the served chain lacks: the chain may have been cut back.
+CHAT_CUT = "The chat names a head its chain lacks."
 FIELD_TYPES = ("text", "textarea", "number", "select", "multiselect", "boolean", "date", "secret", "file", "annotations")
 FIELD_KEYS = ("id", "label", "type", "default", "nullable", "uniqueItems", "integer", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "required", "attachmentId", "secret", "help", "placeholder", "options", "header", "other")
 FIELD_ID = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}")
@@ -400,10 +402,14 @@ def merge_patch(target, patch):
 
 
 class KeyedSession:
-    def __init__(self, seed, fingerprint, directory, pin=None, on_pin=None):
+    def __init__(self, seed, fingerprint, directory, pin=None, on_pin=None, policy=None):
         self.seed, self.fingerprint, self._directory = seed, fingerprint, directory
-        # Team workspaces: the newest verified chain head and roster; `on_pin` stores newer ones.
+        # Team workspaces: the newest verified chain head and roster (and chat policy floor); `on_pin` stores newer ones.
         self.pin, self._on_pin = pin, on_pin
+        # Fetches `GET /chats/policy`; without it team chats seal as if `adminRead` were off.
+        self._policy = policy
+        # Team chats: heads verified per card, heads verified people's items vouched for, and heads items named that the chain lacked.
+        self._pins, self._vouched, self._unknown = {}, set(), {}
         # File keys learned from uploads and opened records, by file ID.
         self.files = {}
         # Record IDs -> their team: set at send time or from a verified envelope's `ctx.team` only.
@@ -419,23 +425,29 @@ class KeyedSession:
 
     async def _load_workspace(self, directory, me):
         ws = e2ee.verify_workspace(directory["workspace"], self.fingerprint, pin=self.pin)
-        signers, kids, certs = {}, {}, {}
+        signers, kids, certs, agents = {}, {}, {}, {}
         for cert in directory.get("certificates") or []:
             try:
                 checked = e2ee.verify_workspace_certificate(cert, ws)
             except (E2eeError, KeyError, TypeError):
                 continue
             signers[checked["kid"]], kids[cert.get("integrationId")], certs[checked["kid"]] = checked["sign"], checked["kid"], checked
+            agents[cert.get("integrationId")] = checked
         # A certificate newer than the roster fails above, so a server cannot roll this token back.
         mine = certs.get(me.kid)
         if not mine or mine["sign"] != me.sign_pub:
             e2ee._fail("This token's key is not certified for the workspace.")
         if not self.pin or (self.pin["epoch"], self.pin["n"]) != (ws.pin["epoch"], ws.pin["n"]):
-            self.pin = ws.pin
-            if self._on_pin:
-                self._on_pin(ws.pin)
+            self._set_pin({**ws.pin, **({"policy": self.pin["policy"]} if self.pin and "policy" in self.pin else {})})
         head = ws.head
-        return {"directory": directory, "account": ws.workspace, "me": me, "identity": head["identity"], "identity_kid": head["signerKid"], "inbox": {"kid": head["boxKid"], "box": head["box"]}, "signers": signers, "kids": kids, "ws": ws, "certs": certs, "mine": mine}
+        # This connection's principal, `a:<connection>`.
+        me_id = next((i for i, kid in kids.items() if kid == me.kid), None)
+        return {"directory": directory, "account": ws.workspace, "me": me, "identity": head["identity"], "identity_kid": head["signerKid"], "inbox": {"kid": head["boxKid"], "box": head["box"]}, "signers": signers, "kids": kids, "ws": ws, "certs": certs, "mine": mine, "agents": agents, "self": "a:" + me_id if me_id else None}
+
+    def _set_pin(self, pin):
+        self.pin = pin
+        if self._on_pin:
+            self._on_pin(pin)
 
     async def workspace(self):
         """The team workspace this token belongs to (id, epoch, the teams it may address), or None."""
@@ -529,11 +541,92 @@ class KeyedSession:
         for f in files:
             self.files[f["id"]] = f
 
-    async def _seal(self, payload, ctx, team=None, limit=None):
+    async def _seal(self, payload, ctx, team=None, limit=None, chat=None):
         s = await self.state()
         if limit is not None and len(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()) > limit:
             raise HeraldError(f"Content is larger than {limit} bytes.", 413)
-        return e2ee.seal(payload=payload, ctx={**ctx, "account": s["account"], **({"team": team} if team else {})}, signer=s["me"], to=self._to(s, team))
+        if chat:
+            # Team chats seal to the verified head's members and observers, never to a team key.
+            directory = await self._chats(s)
+            c = await self._chain(s, chat)
+            if s["self"] not in c["listed"]:
+                e2ee._fail("This connection is not a member of the chat.")
+            if any(h not in c["heads"] for h in self._unknown.get(chat["id"], ())):
+                e2ee._fail(CHAT_CUT)
+            ctx = {**ctx, "head": c["tip"], **({"policy": (self.pin or {}).get("policy", 0)} if ctx["t"] != "chatlive" else {})}
+            to = e2ee.chat_recipients(directory, c["head"], c["listed"])
+        else:
+            to = self._to(s, team)
+        return e2ee.seal(payload=payload, ctx={**ctx, "account": s["account"], **({"team": team} if team else {})}, signer=s["me"], to=to)
+
+    async def _chain(self, s, card, read=False):
+        """A team chat's verified chain, and the members the server lists (within its head). `read` skips
+        vouching, which only sending needs; rollback, fork and signatures are always checked."""
+        chain = card.get("chain")
+        if chain is None:
+            e2ee._fail("The chat has no head.")
+        ref = {"id": card["id"], "owner": card.get("owner") or e2ee._fail("The chat has no owner."), "team": card.get("team") or e2ee._fail("The record has no team.")}
+        c = e2ee.verify_chat_card(e2ee.ChatDirectory(s["ws"], s["agents"]), ref, chain, pin=self._pins.get(card["id"]), vouched=lambda h: read or f"{card['id']} {h}" in self._vouched)
+        # A read, or a chain with a head the server has not accepted yet (a draft), is verified but never pinned.
+        e2ee.check_pin(self._pins if not (read or card.get("draft")) else dict(self._pins), card["id"], chain, c.tip)
+        listed = [ref["owner"], *(card.get("members") or [])]
+        if any(p not in c.head["members"] for p in listed):
+            e2ee._fail("The server lists a chat member its head does not.")
+        return {"tip": c.tip, "head": c.head, "heads": c.heads, "listed": listed}
+
+    async def _chats(self, s):
+        """Team chat recipients under the chat policy in force, fetched once per key load: signed by the
+        current head, never below the pinned floor (which it raises)."""
+        if "chats" not in s:
+            pin = self.pin
+            try:
+                signed = await self._policy() if self._policy else None
+            except Exception:
+                signed = None
+            policy = e2ee.verify_chat_policy(s["ws"], (signed or {}).get("policy"), (pin or {}).get("policy", 0))
+            if pin and policy and policy["version"] > pin.get("policy", 0):
+                self._set_pin({**pin, "policy": policy["version"]})
+            s["chats"] = e2ee.chat_directory(s["ws"], s["agents"], policy)
+        return s["chats"]
+
+    @staticmethod
+    def _team_chat(s, card):
+        return s.get("ws") is not None and card.get("kind") == "chat"
+
+    def _on_head(self, card, heads, env, sender):
+        """Checks a team chat envelope's signer is on the head it names, which the chain must hold."""
+        head = str(env["ctx"].get("head"))
+        members = heads.get(head)
+        if members is None:
+            self._unknown.setdefault(card["id"], set()).add(head)
+            e2ee._fail(CHAT_CUT)
+        if sender not in members:
+            e2ee._fail("The sender is not on that chat head.")
+
+    async def sign_head(self, card, members):
+        """Signs a team chat's next head listing `members`, or this connection's removal (`"leave"`): on
+        a card without a chain, its first head with this connection as owner."""
+        s = await self.state()
+        if s.get("ws") is None or not s.get("self"):
+            e2ee._fail("Signed heads are for team chats.")
+        if card.get("chain"):
+            tip = (await self._chain(s, card))["head"]
+            head = e2ee.next_chat_head(tip, [m for m in tip["members"] if m != s["self"]] if members == "leave" else members)
+        elif members == "leave":
+            return e2ee._fail("The chat has no head.")
+        else:
+            team = self._teams.get(card["id"]) or self._team(s, card.get("team"))
+            self._teams[card["id"]] = team
+            head = e2ee.first_chat_head({"id": card["id"], "owner": s["self"], "team": team}, members)
+        return e2ee.sign_chat_head(account=s["account"], principal=s["self"], signer=s["me"], head=head)
+
+    async def team_chat(self, card):
+        """Whether `card` is a team chat, sealed per member under signed heads."""
+        return self._team_chat(await self.state(), card)
+
+    async def refresh(self):
+        """Rereads the key directory and chat policy now, as after 409 `CHAT_STALE`."""
+        await self.state("force")
 
     def card_key(self, key):
         """A card key's keyed digest, which the server stores, and the card ID derived from it."""
@@ -570,7 +663,9 @@ class KeyedSession:
         team = self._teams.get(card["id"]) or self._team(s, card.get("team"))
         if team:
             self._teams[card["id"]] = team
-        sealed = await self._seal(state, {"t": "card", "id": card["id"], "kind": card["kind"]}, team, CARD_BYTES)
+        chat = {**card, "team": team} if self._team_chat(s, card) else None
+        ctx = {"t": "chatcard", "id": card["id"]} if chat else {"t": "card", "id": card["id"], "kind": card["kind"]}
+        sealed = await self._seal(state, ctx, team, CARD_BYTES, chat)
         return {"sealed": sealed, "files": [f["id"] for f in state.get("files", [])], "team": team, "state": state}
 
     def _sign_key(self, s, principal, env):
@@ -616,7 +711,11 @@ class KeyedSession:
                 e2ee._fail("The card has no sealed state.")
             if s.get("ws") is not None and record.get("team") not in s["mine"]["teams"]:
                 e2ee._fail("The card is outside the teams this connection is certified for.")
-            opened = await self._open_from(state, {"t": "card", "id": record["id"], "kind": record["kind"], "team": record.get("team")}, record["owner"])
+            chat = s.get("ws") is not None and record["kind"] == "chat"
+            if chat and (state.get("ctx") or {}).get("head") not in (await self._chain(s, record, True))["heads"]:
+                e2ee._fail(CHAT_CUT)
+            expect = {"t": "chatcard", "id": record["id"], "team": record.get("team")} if chat else {"t": "card", "id": record["id"], "kind": record["kind"], "team": record.get("team")}
+            opened = await self._open_from(state, expect, record["owner"])
             try:
                 checked = check_state(record["kind"], {k: v for k, v in opened.items() if k != "v"})
             except HeraldError:
@@ -637,7 +736,8 @@ class KeyedSession:
         payload = check_item(kind, payload)
         item_id = item_id or str(uuid.uuid4())
         team = self._teams.get(card["id"]) or (self._team(s, card.get("team")) if s.get("ws") is not None else None)
-        sealed = await self._seal(payload, {"t": "item", "card": card["id"], "id": item_id, "kind": kind}, team, ITEM_BYTES)
+        chat = {**card, "team": team} if self._team_chat(s, card) else None
+        sealed = await self._seal(payload, {"t": "chatitem" if chat else "item", "card": card["id"], "id": item_id, "kind": kind}, team, ITEM_BYTES, chat)
         return {"id": item_id, "kind": kind, "sealed": sealed, "files": [f["id"] for f in payload.get("files", [])]}
 
     async def open_item(self, card, record):
@@ -652,7 +752,18 @@ class KeyedSession:
                 e2ee._fail("Only a person sends this item.")
             if record["kind"] in OWNER_ITEMS and record["sender"] != card.get("owner"):
                 e2ee._fail("Only the card's owner sends this item.")
-            opened = await self._open_from(sealed, {"t": "item", "card": card["id"], "id": record["id"], "kind": record["kind"], "team": card.get("team")}, record["sender"])
+            s = await self.state()
+            chat = await self._chain(s, card, True) if self._team_chat(s, card) else None
+            opened = await self._open_from(sealed, {"t": "chatitem" if chat else "item", "card": card["id"], "id": record["id"], "kind": record["kind"], "team": card.get("team")}, record["sender"])
+            if chat:
+                self._on_head(card, chat["heads"], sealed, record["sender"])
+                # A person's verified item vouches for its head, and raises the policy floor to its own.
+                if record["sender"].startswith("h:"):
+                    self._vouched.add(f"{card['id']} {sealed['ctx']['head']}")
+                    seen, pin = sealed["ctx"]["policy"], self.pin
+                    if pin and seen > pin.get("policy", 0):
+                        self._set_pin({**pin, "policy": seen})
+                        self._state = None
             try:
                 payload = check_item(record["kind"], {k: v for k, v in opened.items() if k != "v"})
             except HeraldError:
@@ -668,7 +779,8 @@ class KeyedSession:
         """Seals a live frame's payload: a data patch on state revision `rev`."""
         s = await self.state()
         team = self._teams.get(card["id"]) or (self._team(s, card.get("team")) if s.get("ws") is not None else None)
-        return await self._seal(payload, {"t": "live", "card": card["id"], "rev": rev}, team, LIVE_BYTES)
+        chat = {**card, "team": team} if self._team_chat(s, card) else None
+        return await self._seal(payload, {"t": "chatlive" if chat else "live", "card": card["id"], "rev": rev}, team, LIVE_BYTES, chat)
 
     async def open_secret(self, message, field, env, record=None):
         """A secret field's text, or a secret file field's attachments (their keys are learned)."""

@@ -6,8 +6,9 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
+from .e2ee import UNVOUCHED, E2eeError
 from .http import HeraldError
-from .keyed import json_schema_fields, merge_patch, question_fields
+from .keyed import CHAT_CUT, json_schema_fields, merge_patch, question_fields
 
 META = ("kind", "status", "deadline", "notify", "parent", "sub", "members", "chat", "team", "secret")
 COMMON = ("title", "body", "files", "media", "tags", "size", "as", "notify", "team")
@@ -35,6 +36,11 @@ def _input(given, allowed):
     if extra:
         raise ValueError(f"Unknown fields: {', '.join(sorted(extra))}.")
     return given
+
+
+def _chat_retry(error):
+    """A team chat write that rereading the card and keys may fix."""
+    return (isinstance(error, HeraldError) and error.code == "CHAT_STALE") or (isinstance(error, E2eeError) and str(error) in (UNVOUCHED, CHAT_CUT))
 
 
 def message_draft(**given):
@@ -97,12 +103,37 @@ class Card:
         state = {k: v for k, v in init.items() if k not in META}
         keyed = keys.card_key(key) if key else None
         card_id = keyed["id"] if keyed else str(uuid.uuid4())
-        sealed = await keys.seal_card({"id": card_id, "kind": meta["kind"], "team": meta.get("team")}, state)
+        # A team chat starts with head v1: this connection as owner, then the members.
+        head = await keys.sign_head({"id": card_id, "team": meta.get("team")}, meta.get("members") or []) if await keys.team_chat({"kind": meta["kind"]}) else None
+        target = {"owner": head["head"]["owners"][0], "members": head["head"]["members"][1:], "chain": [head]} if head else {}
+        sealed = await keys.seal_card({"id": card_id, "kind": meta["kind"], "team": meta.get("team"), **target, "draft": True}, state)
         sub = meta.get("sub") or client.agent
         rest = {k: v for k, v in meta.items() if k not in ("kind", "team", "sub")}
-        body = {"id": card_id, **({"key": keyed["key"]} if keyed else {}), "kind": meta["kind"], **rest, **({"sub": sub} if sub else {}), **({"team": sealed["team"]} if sealed["team"] else {}), "files": sealed["files"], "sealed": sealed["sealed"]}
-        record = await client.request("/cards", body, idempotency_key=card_id)
+        body = {"id": card_id, **({"key": keyed["key"]} if keyed else {}), "kind": meta["kind"], **rest, **({"sub": sub} if sub else {}), **({"team": sealed["team"]} if sealed["team"] else {}), "files": sealed["files"], "sealed": sealed["sealed"], **({"head": head} if head else {})}
+        try:
+            record = await client.request("/cards", body, idempotency_key=card_id)
+        except (HeraldError, E2eeError) as error:
+            if not head or not keyed or not _chat_retry(error):
+                raise
+            # This key's chat exists under a later head: store the state under that one.
+            card = cls(client, await keys.open_card(await client.request(path(card_id))))
+            await card._resealing(lambda: card._store(sealed["state"]))
+            return card
         return cls(client, {"id": card_id, "kind": meta["kind"], **record, "state": sealed["state"], "e2ee": True})
+
+    async def _resealing(self, write):
+        """Runs a write; for a team chat whose head, members, keys or policy moved (409 `CHAT_STALE`),
+        rereads the card and keys, and the newest items (they vouch for heads), then runs it once more."""
+        try:
+            return await write()
+        except (HeraldError, E2eeError) as error:
+            if self.kind != "chat" or not _chat_retry(error):
+                raise
+            await self.client._keys.refresh()
+            await self.refresh()
+            if isinstance(error, E2eeError) and str(error) == UNVOUCHED:
+                await self.items(before=2**53)
+            return await write()
 
     async def refresh(self):
         """Rereads the card from the server."""
@@ -112,7 +143,7 @@ class Card:
     async def set(self, state):
         """Replaces the state."""
         state = self.client._keys.card_state(self.kind, state)
-        await self._store(state)
+        await self._resealing(lambda: self._store(state))
 
     async def update(self, **patch):
         """Changes part of the state: `data` merges as a JSON merge patch, other fields replace."""
@@ -130,15 +161,19 @@ class Card:
             # Only the owner writes state, so a stale revision means another copy of this client.
             if retried or error.code != "CARD_STALE":
                 raise
-            self.view = {**self.view, "stateRev": (await self.client.request(path(self.id)))["stateRev"]}
+            fresh = await self.client.request(path(self.id))
+            self.view = {**self.view, "stateRev": fresh["stateRev"], **({"chain": fresh["chain"], "members": fresh["members"]} if fresh.get("chain") else {})}
             return await self._store(state, True)
         self.view = {**self.view, "state": sealed["state"], "stateRev": result["stateRev"], "rev": result["rev"]}
 
     async def live(self, patch):
         """Shows a JSON merge patch on `data` to viewers now, without storing it. Free."""
-        rev = self.view["stateRev"]
-        sealed = await self.client._keys.seal_live(self.view, rev, {"patch": patch})
-        await self.client.request(path(self.id) + "/live", {"kind": "patch", "rev": rev, "sealed": sealed})
+        async def write():
+            rev = self.view["stateRev"]
+            sealed = await self.client._keys.seal_live(self.view, rev, {"patch": patch})
+            await self.client.request(path(self.id) + "/live", {"kind": "patch", "rev": rev, "sealed": sealed})
+
+        await self._resealing(write)
 
     async def flush(self):
         """Nothing is held back in Python."""
@@ -154,11 +189,14 @@ class Card:
 
     async def append_item(self, kind, payload, *, reply_to=None, mentions=None, sub=None):
         """Seals and appends one item of any kind; `sub` defaults to the client's agent."""
-        item = await self.client._keys.seal_item(self.view, kind, payload)
+        async def write():
+            item = await self.client._keys.seal_item(self.view, kind, payload)
+            body = {**item, **({"sub": sub} if sub else {}), **({"replyTo": reply_to} if reply_to else {}), **({"mentions": mentions} if mentions else {})}
+            sent = await self.client.request(path(self.id) + "/items", body, idempotency_key=item["id"])
+            return {"id": item["id"], **sent}
+
         sub = sub or self.client.agent
-        body = {**item, **({"sub": sub} if sub else {}), **({"replyTo": reply_to} if reply_to else {}), **({"mentions": mentions} if mentions else {})}
-        sent = await self.client.request(path(self.id) + "/items", body, idempotency_key=item["id"])
-        return {"id": item["id"], **sent}
+        return await self._resealing(write)
 
     async def typing(self):
         """Tells viewers this agent is typing. Free, never stored."""
@@ -269,14 +307,39 @@ class Card:
         await self.client.request(path(self.id) + "/close", {})
 
     async def members(self, *, add=None, remove=None):
-        """A chat's owner adds or removes members (`a:<connection>` or `h:<person>`); returns them."""
-        record = await self.client.request(path(self.id) + "/members", {**({"add": add} if add else {}), **({"remove": remove} if remove else {})})
-        self.view = {**self.view, "members": record["members"]}
-        return record["members"]
+        """A chat's owner adds or removes members (`a:<connection>` or `h:<person>`); returns them. A team
+        chat's owner signs the next head and reseals the state under it."""
+        change = {**({"add": add} if add else {}), **({"remove": remove} if remove else {})}
+        keys = self.client._keys
+        if not await keys.team_chat(self.view):
+            record = await self.client.request(path(self.id) + "/members", change)
+            self.view = {**self.view, "members": record["members"]}
+            return record["members"]
+
+        async def write():
+            view, state = self.view, self.state
+            if not state:
+                raise HeraldError("The card state is not readable here.", 409, self.id)
+            listed = [m for m in [view["owner"], *view.get("members", [])] if m not in (remove or [])]
+            head = await keys.sign_head(view, [*listed, *(add or [])])
+            members = [m for m in head["head"]["members"] if m != view["owner"]]
+            sealed = await keys.seal_card({**view, "members": members, "chain": [*(view.get("chain") or []), head], "draft": True}, state)
+            record = await self.client.request(path(self.id) + "/members", {**change, "head": head, "state": sealed["sealed"]})
+            self.view = {**self.view, **record, "state": state}
+            return record["members"]
+
+        return await self._resealing(write)
 
     async def leave(self):
-        """Leaves a chat this client is a member of; its owner deletes it instead."""
-        await self.client.request(path(self.id) + "/members/me", method="DELETE")
+        """Leaves a chat this client is a member of (a team chat: signing its removal); its owner deletes it instead."""
+        keys = self.client._keys
+        team = await keys.team_chat(self.view)
+
+        async def write():
+            body = {"head": await keys.sign_head(self.view, "leave")} if team else None
+            await self.client.request(path(self.id) + "/members/me", body, method="DELETE")
+
+        await self._resealing(write)
 
     async def remove(self):
         """Deletes the card."""
