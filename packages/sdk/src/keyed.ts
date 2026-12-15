@@ -71,6 +71,8 @@ type ChatCard = {
   chain?: SignedChatHead[];
   /** A chain with a head the server has not accepted yet: verified, never pinned. */
   draft?: true;
+  /** The verified state; in a team workspace only a card with one is sealed into. */
+  state?: unknown;
 };
 /** A team workspace as this token sees it. */
 export type WorkspaceInfo = {
@@ -116,6 +118,8 @@ export class KeyedSession {
   /** Team chats: heads verified per card, heads verified people's items vouched for, and heads items named that the chain lacked. */
   #pins = new Map<string, { version: number; hash: string }>();
   #vouched = new Set<string>();
+  /** The newest chat policy version a verified item named; it is refetched, never trusted. */
+  #policySeen = 0;
   #unknown = new Map<string, Set<string>>();
   constructor(
     seed: string,
@@ -405,7 +409,7 @@ export class KeyedSession {
     };
     const c = await e2ee.verifyChatCard(e2ee.chatDirectory(s.ws!, s.agents), ref, chain, {
       pin: this.#pins.get(card.id),
-      vouched: (h) => read || this.#vouched.has(card.id + ' ' + h),
+      vouched: (h, by) => read || by.some((p) => this.#vouched.has(`${card.id} ${h} ${p}`)),
     });
     const pins = {
       get: (id: string) => this.#pins.get(id),
@@ -440,6 +444,15 @@ export class KeyedSession {
     return dir;
   }
   #teamChat = (s: State, card: { kind?: CardKind }) => !!s.ws && card.kind === 'chat';
+  /**
+   * `card` with its team when it is a team chat. Otherwise a team card must have a verified state,
+   * which binds its kind: a server serving a chat as another kind cannot get it sealed to a team key.
+   */
+  #chatOf(s: State, card: ChatCard, team: string | undefined) {
+    if (this.#teamChat(s, card)) return { ...card, team };
+    if (s.ws && !card.draft && !card.state)
+      fail('The card state is not verified, so its kind is not either.');
+  }
   /** Checks a team chat envelope's signer is on the head it names, which the chain must hold. */
   #onHead(card: ChatCard, heads: Map<string, string[]>, env: SealedEnvelope, sender: string) {
     const head = String(env.ctx.head);
@@ -500,7 +513,7 @@ export class KeyedSession {
     const state = this.cardState(card.kind, input);
     const team = this.#teams.get(card.id) ?? this.#team(s, card.team);
     if (team) this.#teams.set(card.id, team);
-    const chat = this.#teamChat(s, card) ? { ...card, team } : undefined;
+    const chat = this.#chatOf(s, card, team);
     const ctx: Record<string, string> & { t: string } = chat
       ? { t: 'chatcard', id: card.id }
       : { t: 'card', id: card.id, kind: card.kind };
@@ -532,7 +545,7 @@ export class KeyedSession {
       if (!parsed.success) fail('Malformed card state.');
       this.#learn(parsed.data!.files);
       if (ws) this.#teams.set(record.id, record.team!);
-      return { ...view, state: parsed.data };
+      return { ...view, state: parsed.data, stateDigest: await e2ee.envelopeDigest(state!) };
     } catch (error) {
       if (!(error instanceof E2eeError)) throw error;
       return { ...view, [error.message === NO_ENTRY ? 'locked' : 'unverified']: true };
@@ -553,7 +566,7 @@ export class KeyedSession {
     const parsed = schema.safeParse(withFiles);
     if (!parsed.success) throw new HeraldError(z.prettifyError(parsed.error), 400);
     const team = this.#teams.get(card.id) ?? (s.ws ? this.#team(s, card.team) : undefined);
-    const chat = this.#teamChat(s, card) ? { ...card, team } : undefined;
+    const chat = this.#chatOf(s, card, team);
     const ctx = { t: chat ? 'chatitem' : 'item', card: card.id, id, kind };
     const data = parsed.data as Payload;
     const sealed = await this.#seal(s, data, ctx, team, cardLimits.itemBytes, chat);
@@ -562,7 +575,8 @@ export class KeyedSession {
   }
   /**
    * Opens an item of an opened card. Events, answers and declines must come from a person, logs
-   * and rows from the card's owner; an answer must fit the request it answers.
+   * and rows from the card's owner; an answer must fit the request it answers, and it and a
+   * decline must name that request's `stateDigest`.
    */
   async openItem(card: CardView, record: ItemRecord): Promise<ItemView> {
     const { sealed, ...meta } = record;
@@ -585,13 +599,13 @@ export class KeyedSession {
       const opened = await this.#openFrom(sealed, expect, record.sender);
       if (chat) {
         this.#onHead(card, chat.heads, sealed, record.sender);
-        // A person's verified item vouches for its head, and raises the policy floor to its own.
+        // A person's verified item vouches for its head. A newer policy it names is refetched;
+        // only that policy's verified signature raises the floor.
         if (record.sender.startsWith('h:')) {
-          this.#vouched.add(card.id + ' ' + String(sealed.ctx.head));
+          this.#vouched.add(`${card.id} ${String(sealed.ctx.head)} ${record.sender}`);
           const seen = Number(sealed.ctx.policy);
-          const pin = this.pin;
-          if (pin && seen > (pin.policy ?? 0)) {
-            this.#setPin({ ...pin, policy: seen });
+          if (seen > Math.max(this.pin?.policy ?? 0, this.#policySeen)) {
+            this.#policySeen = seen;
             this.#state = undefined;
           }
         }
@@ -601,6 +615,13 @@ export class KeyedSession {
       const payload = parsed.data as ItemPayload;
       if (record.kind === 'answer' && !fits(card.state, payload as CardEvent))
         fail('The answer does not match the request.');
+      // Bound to the request's sealed state, so an answer from an earlier round cannot be replayed.
+      const answers = record.kind === 'answer' || record.kind === 'decline';
+      if (
+        answers &&
+        (!card.stateDigest || (payload as { request?: string }).request !== card.stateDigest)
+      )
+        fail('The answer is to another version of the request.');
       this.#learn((payload as { files?: CardFile[] }).files);
       return { ...view, payload };
     } catch (error) {
@@ -612,7 +633,7 @@ export class KeyedSession {
   async sealLive(card: ChatCard, rev: number, payload: Payload) {
     const s = await this.state();
     const team = this.#teams.get(card.id) ?? (s.ws ? this.#team(s, card.team) : undefined);
-    const chat = this.#teamChat(s, card) ? { ...card, team } : undefined;
+    const chat = this.#chatOf(s, card, team);
     const ctx = { t: chat ? 'chatlive' : 'live', card: card.id, rev };
     return this.#seal(s, payload, ctx, team, cardLimits.liveBytes, chat);
   }

@@ -371,6 +371,8 @@ def check_item(kind, payload):
             _invalid("A decline note holds at most 1,000 characters.")
     elif p.get("type") not in ("action", "set", "select", "message"):
         _invalid("Unknown event type.")
+    if p.get("type") in ("submit", "decline") and "request" in p and not _fits(p["request"], 64):
+        _invalid("Malformed request digest.")
     return p
 
 
@@ -408,8 +410,10 @@ class KeyedSession:
         self.pin, self._on_pin = pin, on_pin
         # Fetches `GET /chats/policy`; without it team chats seal as if `adminRead` were off.
         self._policy = policy
-        # Team chats: heads verified per card, heads verified people's items vouched for, and heads items named that the chain lacked.
+        # Team chats: heads verified per card, `card head sender` of verified people's items (vouches), and heads items named that the chain lacked.
         self._pins, self._vouched, self._unknown = {}, set(), {}
+        # The newest chat policy version a verified item named; it is refetched, never trusted.
+        self._policy_seen = 0
         # File keys learned from uploads and opened records, by file ID.
         self.files = {}
         # Record IDs -> their team: set at send time or from a verified envelope's `ctx.team` only.
@@ -566,7 +570,7 @@ class KeyedSession:
         if chain is None:
             e2ee._fail("The chat has no head.")
         ref = {"id": card["id"], "owner": card.get("owner") or e2ee._fail("The chat has no owner."), "team": card.get("team") or e2ee._fail("The record has no team.")}
-        c = e2ee.verify_chat_card(e2ee.ChatDirectory(s["ws"], s["agents"]), ref, chain, pin=self._pins.get(card["id"]), vouched=lambda h: read or f"{card['id']} {h}" in self._vouched)
+        c = e2ee.verify_chat_card(e2ee.ChatDirectory(s["ws"], s["agents"]), ref, chain, pin=self._pins.get(card["id"]), vouched=lambda h, by: read or any(f"{card['id']} {h} {p}" in self._vouched for p in by))
         # A read, or a chain with a head the server has not accepted yet (a draft), is verified but never pinned.
         e2ee.check_pin(self._pins if not (read or card.get("draft")) else dict(self._pins), card["id"], chain, c.tip)
         listed = [ref["owner"], *(card.get("members") or [])]
@@ -592,6 +596,15 @@ class KeyedSession:
     @staticmethod
     def _team_chat(s, card):
         return s.get("ws") is not None and card.get("kind") == "chat"
+
+    def _chat_of(self, s, card, team):
+        """`card` with its team when it is a team chat. Otherwise a team card must have a verified state,
+        which binds its kind: a server serving a chat as another kind cannot get it sealed to a team key."""
+        if self._team_chat(s, card):
+            return {**card, "team": team}
+        if s.get("ws") is not None and not card.get("draft") and not card.get("state"):
+            e2ee._fail("The card state is not verified, so its kind is not either.")
+        return None
 
     def _on_head(self, card, heads, env, sender):
         """Checks a team chat envelope's signer is on the head it names, which the chain must hold."""
@@ -663,7 +676,7 @@ class KeyedSession:
         team = self._teams.get(card["id"]) or self._team(s, card.get("team"))
         if team:
             self._teams[card["id"]] = team
-        chat = {**card, "team": team} if self._team_chat(s, card) else None
+        chat = self._chat_of(s, card, team)
         ctx = {"t": "chatcard", "id": card["id"]} if chat else {"t": "card", "id": card["id"], "kind": card["kind"]}
         sealed = await self._seal(state, ctx, team, CARD_BYTES, chat)
         return {"sealed": sealed, "files": [f["id"] for f in state.get("files", [])], "team": team, "state": state}
@@ -723,7 +736,7 @@ class KeyedSession:
             self._learn(checked.get("files", []))
             if s.get("ws") is not None:
                 self._teams[record["id"]] = record["team"]
-            return {**view, "state": checked}
+            return {**view, "state": checked, "stateDigest": e2ee.envelope_digest(state)}
         except E2eeError as error:
             return {**view, ("locked" if str(error) == NO_ENTRY else "unverified"): True}
 
@@ -736,12 +749,13 @@ class KeyedSession:
         payload = check_item(kind, payload)
         item_id = item_id or str(uuid.uuid4())
         team = self._teams.get(card["id"]) or (self._team(s, card.get("team")) if s.get("ws") is not None else None)
-        chat = {**card, "team": team} if self._team_chat(s, card) else None
+        chat = self._chat_of(s, card, team)
         sealed = await self._seal(payload, {"t": "chatitem" if chat else "item", "card": card["id"], "id": item_id, "kind": kind}, team, ITEM_BYTES, chat)
         return {"id": item_id, "kind": kind, "sealed": sealed, "files": [f["id"] for f in payload.get("files", [])]}
 
     async def open_item(self, card, record):
-        """An opened item of an opened card; events, answers and declines must come from a person, logs and rows from the owner."""
+        """An opened item of an opened card; events, answers and declines must come from a person, logs and rows from the owner.
+        An answer must fit the request, and it and a decline must name that request's `stateDigest`."""
         record = dict(record)
         sealed = record.pop("sealed")
         view = {**record, "e2ee": True}
@@ -757,12 +771,13 @@ class KeyedSession:
             opened = await self._open_from(sealed, {"t": "chatitem" if chat else "item", "card": card["id"], "id": record["id"], "kind": record["kind"], "team": card.get("team")}, record["sender"])
             if chat:
                 self._on_head(card, chat["heads"], sealed, record["sender"])
-                # A person's verified item vouches for its head, and raises the policy floor to its own.
+                # A person's verified item vouches for its head. A newer policy it names is refetched;
+                # only that policy's verified signature raises the floor.
                 if record["sender"].startswith("h:"):
-                    self._vouched.add(f"{card['id']} {sealed['ctx']['head']}")
-                    seen, pin = sealed["ctx"]["policy"], self.pin
-                    if pin and seen > pin.get("policy", 0):
-                        self._set_pin({**pin, "policy": seen})
+                    self._vouched.add(f"{card['id']} {sealed['ctx']['head']} {record['sender']}")
+                    seen = sealed["ctx"]["policy"]
+                    if seen > max((self.pin or {}).get("policy", 0), self._policy_seen):
+                        self._policy_seen = seen
                         self._state = None
             try:
                 payload = check_item(record["kind"], {k: v for k, v in opened.items() if k != "v"})
@@ -770,6 +785,9 @@ class KeyedSession:
                 e2ee._fail("Malformed item.")
             if record["kind"] == "answer" and not answer_fits(card.get("state"), payload):
                 e2ee._fail("The answer does not match the request.")
+            # Bound to the request's sealed state, so an answer from an earlier round cannot be replayed.
+            if record["kind"] in ("answer", "decline") and (not card.get("stateDigest") or payload.get("request") != card["stateDigest"]):
+                e2ee._fail("The answer is to another version of the request.")
             self._learn(payload.get("files", []))
             return {**view, "payload": payload}
         except E2eeError as error:
@@ -779,7 +797,7 @@ class KeyedSession:
         """Seals a live frame's payload: a data patch on state revision `rev`."""
         s = await self.state()
         team = self._teams.get(card["id"]) or (self._team(s, card.get("team")) if s.get("ws") is not None else None)
-        chat = {**card, "team": team} if self._team_chat(s, card) else None
+        chat = self._chat_of(s, card, team)
         return await self._seal(payload, {"t": "chatlive" if chat else "live", "card": card["id"], "rev": rev}, team, LIVE_BYTES, chat)
 
     async def open_secret(self, message, field, env, record=None):

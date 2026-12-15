@@ -382,7 +382,8 @@
                 "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
               }
             ]
-          }
+          },
+          "stateDigest": "<string>"
         }
       },
       {
@@ -527,7 +528,8 @@
                 "required": true
               }
             ]
-          }
+          },
+          "stateDigest": "<string>"
         }
       },
       {
@@ -613,7 +615,8 @@
                 "required": true
               }
             ]
-          }
+          },
+          "stateDigest": "quT2kle0me63oJX4rPxUa2mqh7W_NbHRiqjyZF2buwQ"
         }
       },
       {
@@ -656,8 +659,8 @@
                     }
                   ],
                   "iv": "Qv1i-lQjp-uCf6wD",
-                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdXNFQVHhslLM40BMAVh_IIOVw",
-                  "sig": "vSRpLdKZGFYnveJdjVRGyNvW2GsdtIXHEJrCd_zG-_ersRXUoB6GG7pAsDoJD5KKOZMzdWsrr54LcZYYo2wnCg"
+                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdWcth2ryVAfRP4DZFMQ6tyJd1ZWQvNNC0o2EgsTl6RcJ3BhhkgOk1YWnOiH6gzpGqT-soE-kVPcwVzZGi1O4hrGFXo4jqH6JZ0b",
+                  "sig": "Ocx1y2AwRs9-AgOdnUYUXXn8U9h_pjrhVCjdIoGObHkE9vUZRc6oLAl-xqV_AxQnpngvepXt89AmoUltqgKaBg"
                 }
               },
               {
@@ -690,8 +693,8 @@
                     }
                   ],
                   "iv": "01hgt2CgTsPzXHE9",
-                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDXWfjqwZG06FXk2lJbsx1zQtw",
-                  "sig": "sK8aMV06inDO0seh4kLvAODLBzaPs-aXMf6cmp0_xb0bEYKTMdDhKgOFu-8_g328EsvnpS6iAC-zqqFWzqTWDQ"
+                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDWHIadmERXVfr3SHmuvAjlYrOInSnBY9UEA5SmwtXdgXrw3DR2wxXx04VP8PXWB-ML_FGxGarFebzSCDUPVV-H0h7CRoYoCgdYY",
+                  "sig": "Jg-RKteK9ueILaI-bpt1-Po_d3RkVGkt0Wd5zWpd0PHiFH_mMZXSZRux5JT_aGu6b4biSMI36rke0Lrxltd9BA"
                 }
               }
             ]
@@ -710,7 +713,8 @@
               "type": "submit",
               "value": {
                 "approve": true
-              }
+              },
+              "request": "quT2kle0me63oJX4rPxUa2mqh7W_NbHRiqjyZF2buwQ"
             }
           },
           {
@@ -1126,7 +1130,8 @@
                 "required": true
               }
             ]
-          }
+          },
+          "stateDigest": "<string>"
         }
       },
       {
@@ -1485,7 +1490,8 @@
           "state": {
             "title": "Staging key",
             "data": {}
-          }
+          },
+          "stateDigest": "<string>"
         }
       },
       {

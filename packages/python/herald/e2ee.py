@@ -1246,15 +1246,17 @@ def _check_head_shape(head, card):
         _fail("The chat head is malformed.")
 
 
-def verify_chat_card(keys, card: dict, chain: list, *, pin: Optional[dict] = None, vouched: Optional[Callable[[str], bool]] = None) -> VerifiedChatChain:
+def verify_chat_card(keys, card: dict, chain: list, *, pin: Optional[dict] = None, vouched: Optional[Callable[[str, list], bool]] = None) -> VerifiedChatChain:
     """Verifies a chat card's chain. v1 is the owner's; later the owner signs any member change, or a
     member signs the previous head minus themselves. A link whose signer left the roster or changed
-    keys cannot be checked, so a later verified link signed by a person, this client's `pin` at or
-    past it, or `vouched` (a verified person's item naming a head at or past it) must vouch for it.
-    Agent links never vouch. `keys` has `account` and `verifier(principal)` -> `{kid, sign}` or None."""
+    keys cannot be checked, so something at or past the last such link must vouch for it: a later
+    verified link signed by a person, this client's `pin`, or `vouched(hash, by)` (a verified item
+    naming the head from one of `by`). Only people on the head before the first unchecked link vouch,
+    so a link cannot vouch for the forged link that added its signer. Agent links never vouch.
+    `keys` has `account` and `verifier(principal)` -> `{kid, sign}` or None."""
     if not isinstance(chain, list) or not 0 < len(chain) <= MAX_HEAD_LINKS:
         _fail("The chat has no valid head chain.")
-    prev, prev_hash, unchecked, hashes, heads = None, "", 0, [], {}
+    prev, prev_hash, unchecked, trusted, hashes, heads = None, "", 0, [], [], {}
     try:
         for i, link in enumerate(chain):
             head, by = link["head"], link["by"]
@@ -1267,10 +1269,12 @@ def verify_chat_card(keys, card: dict, chain: list, *, pin: Optional[dict] = Non
             if who and who["kid"] == link["from"]:
                 if not _verify(who["sign"], link["sig"], _head_input(keys.account, head)):
                     _fail("Bad chat head signature.")
-                if by.startswith("h:"):
+                if by.startswith("h:") and by in trusted:
                     unchecked = 0
             else:
-                unchecked = unchecked or i + 1
+                if not unchecked:
+                    trusted = prev["members"] if prev else [card["owner"]]
+                unchecked = i + 1
             prev, prev_hash = head, head_hash(head)
             hashes.append(prev_hash)
             heads[prev_hash] = head["members"]
@@ -1278,7 +1282,7 @@ def verify_chat_card(keys, card: dict, chain: list, *, pin: Optional[dict] = Non
         _fail("The chat head is malformed.")
     if unchecked:
         pinned = pin and pin["version"] >= unchecked and hashes[pin["version"] - 1] == pin["hash"]
-        if not pinned and not any(vouched and vouched(h) for h in hashes[unchecked - 1:]):
+        if not pinned and not any(vouched and vouched(h, trusted) for h in hashes[unchecked - 1:]):
             _fail(UNVOUCHED)
     return VerifiedChatChain(prev_hash, prev, heads)
 

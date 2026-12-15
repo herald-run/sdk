@@ -95,10 +95,12 @@ export async function generateSealedContracts() {
       const sealed = await seal(state, { t: 'card', id: pid, kind }, signer, to);
       return { sealed, record: record({ id: pid, kind, state: sealed, ...fields }) };
     };
-    const view = (r: Record<string, unknown>, state?: CardState) => {
+    /** A card as opened; one the SDK sealed itself (`mine`) has its own state's digest. */
+    const view = async (r: Record<string, unknown>, state?: CardState, mine = false) => {
       const meta: Record<string, unknown> = { ...r, e2ee: true };
       delete meta.state;
-      return { ...meta, ...(state && { state }) };
+      const digest = state && (await e2ee.envelopeDigest(r.state as e2ee.SealedEnvelope));
+      return { ...meta, ...(state && { state, stateDigest: mine ? '<string>' : digest }) };
     };
 
     const fileKey = e2ee.fileKey();
@@ -120,7 +122,8 @@ export async function generateSealedContracts() {
     const { state: askState } = requestDraft(ask as AskInput);
     const asked = await card(REQUEST, 'message', askState, { status: 'open', deadline });
     const answered = { ...asked.record, status: 'answered', itemsSeq: 1, lastSeq: 1, rev: 2 };
-    const answer = { type: 'submit', value: { approve: true } };
+    const request = await e2ee.envelopeDigest(asked.sealed);
+    const answer = { type: 'submit', value: { approve: true }, request };
     const item = (iid: string, kind: string, sealed: unknown, sender: string, seq = 1) => ({
       card: REQUEST,
       seq,
@@ -239,7 +242,7 @@ export async function generateSealedContracts() {
           },
           sealed: { sealed: { v: 1, ...noteState } },
           response: { status: 201, body: sent.record },
-          result: view(sent.record, noteState),
+          result: await view(sent.record, noteState, true),
         },
         {
           name: 'ask',
@@ -258,13 +261,13 @@ export async function generateSealedContracts() {
           },
           sealed: { sealed: { v: 1, ...askState } },
           response: { status: 201, body: asked.record },
-          result: view(asked.record, askState),
+          result: await view(asked.record, askState, true),
         },
         {
           name: 'get',
           request: { method: 'GET', path: `${cards}/${REQUEST}` },
           response: { status: 200, body: answered },
-          result: view(answered, askState),
+          result: await view(answered, askState),
         },
         {
           name: 'items',
@@ -279,25 +282,25 @@ export async function generateSealedContracts() {
           name: 'get-tampered',
           request: { method: 'GET', path: `${cards}/${TAMPERED}` },
           response: { status: 200, body: tampered },
-          result: { ...view(tampered), unverified: true },
+          result: { ...(await view(tampered)), unverified: true },
         },
         {
           name: 'get-locked',
           request: { method: 'GET', path: `${cards}/${LOCKED}` },
           response: { status: 200, body: locked },
-          result: { ...view(locked), locked: true },
+          result: { ...(await view(locked)), locked: true },
         },
         {
           name: 'get-replayed',
           request: { method: 'GET', path: `${cards}/${REPLAYED}` },
           response: { status: 200, body: replayed },
-          result: { ...view(replayed), unverified: true },
+          result: { ...(await view(replayed)), unverified: true },
         },
         {
           name: 'get-unsealed',
           request: { method: 'GET', path: `${cards}/${PLAIN}` },
           response: { status: 200, body: plain },
-          result: { ...view(plain), unverified: true },
+          result: { ...(await view(plain)), unverified: true },
         },
         {
           name: 'send-secret-form',
@@ -315,7 +318,7 @@ export async function generateSealedContracts() {
           },
           sealed: { sealed: { v: 1, ...secretState } },
           response: { status: 201, body: secretCard.record },
-          result: view(secretCard.record, secretState),
+          result: await view(secretCard.record, secretState, true),
         },
         {
           name: 'collect-secrets',
@@ -374,7 +377,7 @@ export async function generateSealedContracts() {
           },
           sealed: { sealed: { v: 1, ...offerState } },
           response: { status: 201, body: offered.record },
-          result: view(offered.record, offerState),
+          result: await view(offered.record, offerState, true),
         },
         {
           name: 'secret-receiver',

@@ -1,10 +1,11 @@
 """Keyed tokens: only the auth part is sent, content is sealed, and anything unverifiable fails closed."""
 import json
 import unittest
+import uuid
 
 import httpx
 from herald import Herald, HeraldError, SyncHerald, e2ee, keyed
-from fixtures import ASK, DIRECTORY, SCENARIO, TOKEN, card_view
+from fixtures import ASK, DIRECTORY, ITEMS, SCENARIO, TOKEN, card_view
 
 ACCOUNT = SCENARIO["keyring"]["account"]
 
@@ -103,6 +104,30 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
             item = {"card": card.id, "id": "i", "seq": 1, "sender": "a:00000000-0000-4000-8000-000000000001", "at": "t", "sealed": {}}
             opened = [await herald._keys.open_item(card.view, {**item, "kind": kind, **({"sender": "h:other"} if kind == "log" else {})}) for kind in ("answer", "log")]
             self.assertEqual([i.get("unverified") for i in opened], [True, True])
+
+    async def test_answers_name_the_request_they_answer_and_wait_takes_the_newest(self):
+        owner = e2ee.keyring_keys(SCENARIO["keyring"])
+        runner = DIRECTORY["certificates"][0]["certificate"]
+
+        def item(seq, kind, payload):
+            item_id = str(uuid.uuid4())
+            ctx = {"t": "item", "account": ACCOUNT, "card": ASK["id"], "id": item_id, "kind": kind}
+            sealed = e2ee.seal(payload={"v": 1, **payload}, ctx=ctx, signer=owner.identity, to=[{"kid": runner["kid"], "box": runner["box"]}])
+            return {"card": ASK["id"], "seq": seq, "id": item_id, "kind": kind, "sender": ITEMS[0]["sender"], "at": "t", "sealed": sealed}
+        submit = {"type": "submit", "value": {"approve": True}}
+        # An earlier round's answer, a decline naming no request, then the answer to this one.
+        old, unbound = item(1, "answer", {**submit, "request": "r" * 43}), item(2, "decline", {"type": "decline"})
+        new = item(3, "answer", {**submit, "request": e2ee.envelope_digest(ASK["state"])})
+        routes = {
+            "GET /api/v1/keys": DIRECTORY,
+            f"GET /api/v1/cards/{ASK['id']}/items": {"items": [old, unbound, new]},
+            "GET /api/v1/cards/": ASK,
+            f"POST /api/v1/wakes/{ASK['id']}/lease": {"items": []},
+        }
+        async with client(routes, []) as herald:
+            card = await herald.get_card(ASK["id"])
+            self.assertEqual([i.get("unverified") for i in await card.items()], [True, True, None])
+            self.assertEqual((await card.wait())["item"]["id"], new["id"])
 
     def test_sync_wrapper(self):
         with client({"GET /api/v1/keys": DIRECTORY, "GET /api/v1/cards/": ASK}, [], SyncHerald) as herald:

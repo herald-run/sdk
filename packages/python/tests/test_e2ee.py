@@ -441,7 +441,8 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
             item_id = "00000000-0000-4000-8000-0000000000a" + ("1" if user == "ana" else "2")
             ctx = {"t": "item", "account": W["workspace"], "team": team, "card": card.id, "id": item_id, "kind": "answer"}
             signer = SimpleNamespace(kid=ws.members["user-" + user]["kid"], sign_priv=keys.identity.sign_priv)
-            sealed = e2ee.seal(payload={"type": "submit", "action": "yes", "value": {}}, ctx=ctx, signer=signer, to=[{"kid": self.kid, "box": self.integration["boxPub"]}])
+            payload = {"type": "submit", "action": "yes", "value": {}, "request": e2ee.envelope_digest(record["state"])}
+            sealed = e2ee.seal(payload=payload, ctx=ctx, signer=signer, to=[{"kid": self.kid, "box": self.integration["boxPub"]}])
             return {"card": card.id, "seq": 1, "id": item_id, "kind": "answer", "sender": "h:user-" + user, "at": "2030-01-01T00:00:00.000Z", "sealed": sealed}
         items = [answer("ana"), answer("ben"), answer("ana", "team-all")]
         herald, _ = self.client(lambda request: {"items": items} if request.url.path.endswith("/items") else record)
@@ -471,7 +472,7 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
             return KeyedSession(integration["seed"], W["fingerprint"], directory)
         k = keyed()
         card_id = "00000000-0000-4000-8000-0000000000b1"
-        own = await k.seal_card({"id": card_id, "kind": "message"}, {"title": "x"})
+        own = await k.seal_card({"id": card_id, "kind": "message", "draft": True}, {"title": "x"})
         self.assertEqual(await k.team_of(card_id), "team-ops")
         record = self.stored({"id": card_id, "kind": "message", "team": own["team"], "sealed": own["sealed"]})
         self.assertEqual((await keyed().open_card(record))["state"]["title"], "x")
@@ -484,7 +485,7 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
         # Secret receivers must be members of the card's verified team.
         claim, sig = W["receiver"]["claim"], W["receiver"]["sig"]
         receiver = {"claimId": claim["claimId"], "publicKey": claim["publicKey"], "sig": sig, "member": claim["member"]}
-        other = await k.seal_card({"id": claim["message"], "kind": "message"}, {"title": "x"})
+        other = await k.seal_card({"id": claim["message"], "kind": "message", "draft": True}, {"title": "x"})
         sealed_card = {**record, "id": claim["message"], "state": other["sealed"]}
 
         async def fetch():

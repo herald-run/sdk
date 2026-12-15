@@ -582,6 +582,8 @@ export function diffPatch(from: unknown, to: unknown): unknown {
 /** A card as a client sees it: state opened and checked, or flagged when it could not be. */
 export type CardView = Omit<CardRecord, 'state'> & {
   state?: CardState;
+  /** `envelopeDigest` of the verified sealed state; answers and declines name it as `request`. */
+  stateDigest?: string;
   e2ee?: boolean;
   /** This client holds no key for the state. */
   locked?: boolean;

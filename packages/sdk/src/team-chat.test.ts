@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as e2ee from './e2ee/index';
-import { Herald, type CardRecord, type KeyDirectory } from './index';
+import { Herald, type CardRecord, type ItemRecord, type KeyDirectory } from './index';
 
 // Team chat cards from a keyed connection, on the shared workspace vectors.
 afterEach(() => vi.restoreAllMocks());
@@ -29,6 +29,7 @@ const kids = (env: e2ee.SealedEnvelope) => env.to.map((t) => t.kid);
 /** A fake server holding one chat card, its items and the chat policy. */
 function server(policy: e2ee.SignedChatPolicy | null = null) {
   let card: CardRecord | undefined;
+  let items: ItemRecord[] = [];
   const seen: { route: string; body?: any }[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
   let stale = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -47,6 +48,7 @@ function server(policy: e2ee.SignedChatPolicy | null = null) {
       };
       return Response.json(card, { status: 201 });
     }
+    if (route.startsWith('GET') && route.endsWith('/items')) return Response.json({ items });
     if (route.startsWith('GET /api/v1/cards/')) return Response.json(card);
     if (route.endsWith('/items')) {
       if (stale-- > 0)
@@ -67,6 +69,9 @@ function server(policy: e2ee.SignedChatPolicy | null = null) {
     },
     set card(c: CardRecord) {
       card = c;
+    },
+    set items(list: ItemRecord[]) {
+      items = list;
     },
     staleOnce: () => void (stale = 1),
   };
@@ -153,4 +158,63 @@ it('refuses to send once removed, or when the server lists more than the head', 
   const v2 = await e2ee.nextChatHead(v1, ['h:user-ana']);
   s.card = record([await sign(v1), await sign(v2)], []);
   await expect(herald().chat(id).send('out')).rejects.toThrow('not a member');
+});
+
+/** Ana's chat with this connection: head v1, its state, and items sealed by Ana under it. */
+async function anaChat() {
+  const id = crypto.randomUUID();
+  const signer = { kid: ana.identity.kid, signPriv: ana.identity.signPriv };
+  const v1 = e2ee.firstChatHead({ id, owner: 'h:user-ana', team: 'team-ops' }, ['a:integration']);
+  const chain = [
+    await e2ee.signChatHead({ account: W.workspace, principal: 'h:user-ana', signer }, v1),
+  ];
+  const base = { account: W.workspace, head: await e2ee.headHash(v1), team: 'team-ops' };
+  const to = [{ kid: integration.kid, box: integration.boxPub }];
+  const seal = (payload: Record<string, unknown>, ctx: object) =>
+    e2ee.seal({ payload, ctx: { ...base, ...ctx } as never, signer, to });
+  const state = await seal({ title: 'Ana', data: {} }, { t: 'chatcard', id, policy: 0 });
+  const record: CardRecord = {
+    ...{ id, kind: 'chat', owner: 'h:user-ana', team: 'team-ops', members: ['a:integration'] },
+    ...{ state, chain, notify: true, stateRev: 1, itemsSeq: 0, lastSeq: 1, alert: 0, read: 0 },
+    ...{ rev: 1, archived: false, muted: false, createdAt: at, lastAt: at },
+  };
+  const item = async (policy: number) => {
+    const iid = crypto.randomUUID();
+    const ctx = { t: 'chatitem', card: id, id: iid, kind: 'message', policy };
+    const sealed = await seal({ text: 'hi' }, ctx);
+    return {
+      card: id,
+      seq: 1,
+      id: iid,
+      kind: 'message' as const,
+      sender: 'h:user-ana',
+      at,
+      sealed,
+    };
+  };
+  return { record, item };
+}
+
+it('never seals into a team card whose state does not verify, as a chat served as another kind', async () => {
+  const s = server();
+  const { record } = await anaChat();
+  s.card = { ...record, kind: 'agent' };
+  const card = await herald().getCard(record.id);
+  expect(card.view).toMatchObject({ unverified: true });
+  await expect(card.append({ message: 'x' })).rejects.toThrow('not verified');
+  await expect(card.live({ n: 1 })).rejects.toThrow('not verified');
+  expect(s.seen.filter((r) => r.route.startsWith('POST /api/v1/cards/'))).toEqual([]);
+});
+
+it('refetches a newer policy an item names, but only a verified policy raises the floor', async () => {
+  const policy = await e2ee.signChatPolicy(ws, head1, { version: 2, adminRead: false });
+  const s = server(policy);
+  const { record, item } = await anaChat();
+  s.card = record;
+  s.items = [await item(99)];
+  const card = await herald().getCard(record.id);
+  expect((await card.items())[0]!.payload).toEqual({ text: 'hi' });
+  await card.append({ message: 'x' });
+  const sent = s.seen.filter((r) => r.route.endsWith('/items') && r.body)[0]!.body.sealed;
+  expect(sent.ctx.policy).toBe(2);
 });

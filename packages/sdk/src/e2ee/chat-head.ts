@@ -105,20 +105,25 @@ function checkShape(head: ChatHead, card: ChatCardRef) {
 /**
  * Verifies a chat card's chain. v1 is the owner's; later the owner signs any member change, or a
  * member signs the previous head minus themselves. A link whose signer left the roster or changed
- * keys cannot be checked, so a later verified link signed by a person, this client's `pin` at or
- * past it, or `vouched` (a verified person's item naming a head at or past it) must vouch for it.
- * Agent links never vouch.
+ * keys cannot be checked, so something at or past the last such link must vouch for it: a later
+ * verified link signed by a person, this client's `pin`, or `vouched` (a verified item naming the
+ * head from one of `by`). Only people on the head before the first unchecked link vouch, so a link
+ * cannot vouch for the forged link that added its signer. Agent links never vouch.
  */
 export async function verifyChatCard(
   keys: HeadKeys,
   card: ChatCardRef,
   chain: SignedChatHead[],
-  trust: { pin?: { version: number; hash: string }; vouched?: (hash: string) => boolean } = {},
+  trust: {
+    pin?: { version: number; hash: string };
+    vouched?: (hash: string, by: readonly string[]) => boolean;
+  } = {},
 ): Promise<VerifiedChatChain> {
   if (!chain.length || chain.length > MAX_HEAD_LINKS) fail('The chat has no valid head chain.');
   let prev: ChatHead | undefined;
   let prevHash = '';
   let unchecked = 0;
+  let trusted: string[] = [];
   const hashes: string[] = [];
   const heads = new Map<string, string[]>();
   for (const [i, link] of chain.entries()) {
@@ -140,8 +145,11 @@ export async function verifyChatCard(
     if (who && who.kid === link.from) {
       if (!(await verify(who.sign, link.sig, await signingInput(keys.account, head))))
         fail('Bad chat head signature.');
-      if (human(by)) unchecked = 0;
-    } else unchecked ||= i + 1;
+      if (human(by) && trusted.includes(by)) unchecked = 0;
+    } else {
+      if (!unchecked) trusted = prev?.members ?? [card.owner];
+      unchecked = i + 1;
+    }
     prev = head;
     prevHash = await headHash(head);
     hashes.push(prevHash);
@@ -150,7 +158,7 @@ export async function verifyChatCard(
   if (unchecked) {
     const { pin, vouched } = trust;
     const pinned = pin && pin.version >= unchecked && hashes[pin.version - 1] === pin.hash;
-    if (!pinned && !hashes.slice(unchecked - 1).some((h) => vouched?.(h))) fail(UNVOUCHED);
+    if (!pinned && !hashes.slice(unchecked - 1).some((h) => vouched?.(h, trusted))) fail(UNVOUCHED);
   }
   return { tip: prevHash, head: prev!, heads };
 }

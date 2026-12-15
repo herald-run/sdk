@@ -138,10 +138,11 @@ class ChatCardTests(unittest.TestCase):
         with self.assertRaisesRegex(E2eeError, e2ee.UNVOUCHED):
             verify(chain, away)
         tip = verify(chain).tip
-        verify(chain, away, vouched=lambda h: h == tip)
+        verify(chain, away, vouched=lambda h, by: h == tip)
         verify(chain, away, pin={"version": 2, "hash": tip})
-        # A later person's link vouches; an agent's leave does not.
-        verify([*chain, sign("h:ann", e2ee.next_chat_head(chain[1]["head"], ["h:own", "a:bot"]))], away)
+        # With v1 stale too, no head lists people before it: only the owner may vouch, not Ann's leave.
+        with self.assertRaisesRegex(E2eeError, e2ee.UNVOUCHED):
+            verify([*chain, sign("h:ann", e2ee.next_chat_head(chain[1]["head"], ["h:own", "a:bot"]))], away)
         with self.assertRaisesRegex(E2eeError, e2ee.UNVOUCHED):
             verify([*chain, sign("a:bot", e2ee.next_chat_head(chain[1]["head"], ["h:own", "h:ann"]))], away)
         # Items vouch only from a person on the head they name.
@@ -156,6 +157,27 @@ class ChatCardTests(unittest.TestCase):
         fork = chain_of(("h:own", ["h:own", "h:ben"]))
         with self.assertRaisesRegex(E2eeError, "forked"):
             e2ee.check_pin(pins, ID, fork, verify(fork).tip)
+
+    def test_vouches_only_at_or_past_the_last_stale_link_and_only_by_people_on_the_head_before_it(self):
+        # v2: Ben leaves, then leaves the workspace. v3 is forged under the owner's name, adding Boss.
+        chain = chain_of(("h:ben", ["h:own", "h:ann", "a:bot", "a:far"]))
+        forged = e2ee.next_chat_head(chain[1]["head"], [*chain[1]["head"]["members"], "h:boss"])
+        bad = [*chain, sign("h:own", forged, "h:boss")]
+        away = Directory(False, tuple(p for p in PEOPLE if p != "h:ben"))
+        tip2, tip3 = e2ee.head_hash(chain[1]["head"]), e2ee.head_hash(forged)
+        pin = {"version": 2, "hash": tip2}
+        verify(chain, away, pin=pin)
+        for trust in ({"pin": pin}, {"vouched": lambda h, by: h == tip2}, {"vouched": lambda h, by: h == tip3 and "h:boss" in by}):
+            with self.assertRaisesRegex(E2eeError, e2ee.UNVOUCHED):
+                verify(bad, away, **trust)
+        verify(bad, away, vouched=lambda h, by: h == tip3 and "h:ann" in by)
+        # Boss cannot vouch by leaving again; Ann, on v2, can; an agent never.
+        def after(by):
+            return sign(by, e2ee.next_chat_head(forged, [m for m in forged["members"] if m != by]))
+        for by in ("h:boss", "a:bot"):
+            with self.assertRaisesRegex(E2eeError, e2ee.UNVOUCHED):
+                verify([*bad, after(by)], away)
+        verify([*bad, after("h:ann")], away)
 
     def test_binds_chat_contexts_to_team_workspaces_and_their_record_kind(self):
         tip = verify(chain_of()).tip
@@ -225,7 +247,7 @@ class Server:
     """A fake server holding one chat card, its items and the chat policy."""
 
     def __init__(self, directory, policy=None):
-        self.directory, self.policy, self.card, self.seen, self.stale = directory, policy, None, [], 0
+        self.directory, self.policy, self.card, self.seen, self.stale, self.items = directory, policy, None, [], 0, []
 
     def __call__(self, request):
         route, body = f"{request.method} {request.url.path}", json.loads(request.content) if request.content else None
@@ -238,6 +260,8 @@ class Server:
             at = "2030-01-01T00:00:00.000Z"
             self.card = {"id": body["id"], "kind": "chat", "owner": "a:integration", "team": body["team"], "members": body["head"]["head"]["members"][1:], "state": body["sealed"], "chain": [body["head"]], "joined": 0, "notify": True, "stateRev": 1, "itemsSeq": 0, "lastSeq": 0, "alert": 0, "read": 0, "archived": False, "muted": False, "rev": 1, "createdAt": at, "lastAt": at}
             return httpx.Response(201, json=self.card)
+        if route.startswith("GET") and route.endswith("/items"):
+            return httpx.Response(200, json={"items": self.items})
         if route.startswith("GET /api/v1/cards/"):
             return httpx.Response(200, json=self.card)
         if route.endswith("/items"):
@@ -353,6 +377,31 @@ class TeamChatClientTests(unittest.IsolatedAsyncioTestCase):
         s.card = self.foreign_card([["h:user-ana"]], [], card_id)
         with self.assertRaisesRegex(E2eeError, "not a member"):
             await self.herald(s).chat(card_id).send("out")
+
+    async def test_never_seals_into_a_team_card_whose_state_does_not_verify_as_a_chat_served_as_another_kind(self):
+        s = Server(self.directory)
+        s.card = {**self.foreign_card([], ["a:integration"]), "kind": "agent"}
+        card = await self.herald(s).get_card(s.card["id"])
+        self.assertTrue(card.view.get("unverified"))
+        for write in (lambda: card.append(message="x"), lambda: card.live({"n": 1})):
+            with self.assertRaisesRegex(E2eeError, "not verified"):
+                await write()
+        self.assertEqual([r for r, _ in s.seen if r.startswith("POST /api/v1/cards/")], [])
+
+    async def test_refetches_a_newer_policy_an_item_names_but_only_a_verified_policy_raises_the_floor(self):
+        policy = e2ee.sign_chat_policy(self.ws, e2ee.workspace_identity(W["seeds"]["identity1"]), version=2, admin_read=False)
+        s = Server(self.directory, policy)
+        s.card = self.foreign_card([], ["a:integration"])
+        ana = self.ws.members["user-ana"]
+        signer = SimpleNamespace(kid=ana["kid"], sign_priv=self.ana.identity.sign_priv)
+        item_id, head = str(uuid.uuid4()), e2ee.head_hash(s.card["chain"][0]["head"])
+        ctx = {"t": "chatitem", "account": W["workspace"], "card": s.card["id"], "id": item_id, "kind": "message", "head": head, "team": "team-ops", "policy": 99}
+        sealed = e2ee.seal(payload={"text": "hi"}, ctx=ctx, signer=signer, to=[{"kid": self.integration.kid, "box": self.integration.box_pub}])
+        s.items = [{"card": s.card["id"], "seq": 1, "id": item_id, "kind": "message", "sender": "h:user-ana", "at": "t", "sealed": sealed}]
+        card = await self.herald(s).get_card(s.card["id"])
+        self.assertEqual((await card.items())[0]["payload"], {"text": "hi"})
+        await card.append(message="x")
+        self.assertEqual([b for b in s.bodies("/items") if b][0]["sealed"]["ctx"]["policy"], 2)
 
 
 if __name__ == "__main__":

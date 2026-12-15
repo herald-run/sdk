@@ -117,7 +117,8 @@ it('opens answers only from members of the card team', async () => {
     const id = crypto.randomUUID();
     const signer = { kid: ws.members.get('user-' + user)!.kid, signPriv: keys.identity.signPriv };
     const ctx = { t: 'item', account: W.workspace, team, card: card.id, id, kind: 'answer' };
-    const payload = { type: 'submit', action: 'yes', value: {} };
+    const request = await e2ee.envelopeDigest(record!.state!);
+    const payload = { type: 'submit', action: 'yes', value: {}, request };
     const to = [{ kid: integration.kid, box: integration.boxPub }];
     const sealed = await e2ee.seal({ payload, ctx, signer, to });
     return { card: card.id, seq: 1, id, kind: 'answer', sender: 'h:user-' + user, at, sealed };
@@ -156,7 +157,7 @@ it('takes a card team only from a verified envelope or its own send', async () =
   const keyed = () => new KeyedSession(integration.seed, W.fingerprint, async () => directory);
   const k = keyed();
   const id = crypto.randomUUID();
-  const own = await k.sealCard({ id, kind: 'message' }, { title: 'x' });
+  const own = await k.sealCard({ id, kind: 'message', draft: true }, { title: 'x' });
   expect(await k.teamOf(id)).toBe('team-ops');
   const record = stored({ id, kind: 'message', team: own.team, sealed: own.sealed, files: [] });
   expect((await keyed().openCard(record)).state?.title).toBe('x');
@@ -179,7 +180,10 @@ it('takes a card team only from a verified envelope or its own send', async () =
   };
   const r = keyed();
   const card = { ...record, id: claim.message };
-  const other = await r.sealCard({ id: claim.message, kind: 'message' }, { title: 'x' });
+  const other = await r.sealCard(
+    { id: claim.message, kind: 'message', draft: true },
+    { title: 'x' },
+  );
   const sealedCard = { ...card, state: other.sealed };
   const fresh = keyed();
   expect(await fresh.checkReceiver(claim.message, receiver, async () => sealedCard)).toBe(receiver);

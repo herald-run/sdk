@@ -28,12 +28,16 @@ export const cardEventSchema = z.discriminatedUnion('type', [
     files: z.array(fileSchema).max(30).optional(),
     /** Secret fields answered: their values went to the owner alone (`collectSecrets`). */
     secrets: z.array(z.string().max(64)).max(30).optional(),
+    /** An answer's request: the `stateDigest` of the card state it answers. */
+    request: z.string().max(64).optional(),
   }),
   /** Declines a request, with an optional note. */
   z.object({
     type: z.literal('decline'),
     el: elementIdSchema.optional(),
     value: z.string().max(1000).optional(),
+    /** The `stateDigest` of the card state it declines. */
+    request: z.string().max(64).optional(),
   }),
   /** A list or table row. */
   z.object({ type: z.literal('select'), el: elementIdSchema, value: z.string().max(64) }),

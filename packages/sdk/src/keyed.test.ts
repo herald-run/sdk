@@ -132,8 +132,9 @@ it('opens items only from the senders their kind allows, and answers that fit', 
     const card = await new Herald({ apiKey: token, url }).getCard(record.id);
     return card.items();
   };
-  const submit = { type: 'submit', action: 'approve', value: {} };
-  const [ok, wrong, log, forged, other] = await open([
+  const request = await e2ee.envelopeDigest(record.state!);
+  const submit = { type: 'submit', action: 'approve', value: {}, request };
+  const [ok, wrong, log, forged, other, replayed, unbound] = await open([
     await sealed.sealedItem(record.id, 'answer', submit),
     await sealed.sealedItem(record.id, 'answer', { ...submit, action: 'nope' }, { seq: 2 }),
     await sealed.sealedItem(record.id, 'log', { lines: ['a'] }, { by: 'runner', seq: 3 }),
@@ -142,22 +143,33 @@ it('opens items only from the senders their kind allows, and answers that fit', 
       ...(await sealed.sealedItem(record.id, 'event', submit, { seq: 5 })),
       card: crypto.randomUUID(),
     },
+    // An earlier round's answer, and a decline naming no request.
+    await sealed.sealedItem(
+      record.id,
+      'answer',
+      { ...submit, request: 'r'.repeat(43) },
+      { seq: 6 },
+    ),
+    await sealed.sealedItem(record.id, 'decline', { type: 'decline' }, { seq: 7 }),
   ]);
   expect(ok.payload).toEqual(submit);
   expect(wrong).toMatchObject({ unverified: true });
   expect(log.payload).toEqual({ lines: ['a'] });
   expect(forged).toMatchObject({ unverified: true });
   expect(other).toMatchObject({ unverified: true });
+  expect([replayed, unbound]).toMatchObject([{ unverified: true }, { unverified: true }]);
   // The ID and kind are bound: a person's event relabelled as an answer fails.
   const event = await sealed.sealedItem(record.id, 'event', submit);
   expect((await open([{ ...event, kind: 'answer' }]))[0]).toMatchObject({ unverified: true });
 });
 it('waits for the answer through a wake lease and acknowledges what it read', async () => {
   const record = await sealed.sealedCard('message', approval, { status: 'open' });
+  const request = await e2ee.envelopeDigest(record.state!);
   const answer = await sealed.sealedItem(record.id, 'answer', {
     type: 'submit',
     action: 'approve',
     value: {},
+    request,
   });
   const seen = serve({
     'GET /api/v1/cards/': record,
@@ -166,13 +178,31 @@ it('waits for the answer through a wake lease and acknowledges what it read', as
   const herald = new Herald({ apiKey: token, url });
   const card = await herald.getCard(record.id);
   expect(await card.wait()).toMatchObject({ action: 'approve', values: {} });
-  const decline = await sealed.sealedItem(record.id, 'decline', { type: 'decline', value: 'No' });
+  const decline = await sealed.sealedItem(record.id, 'decline', {
+    type: 'decline',
+    value: 'No',
+    request,
+  });
   serve({
     'GET /api/v1/cards/': record,
     [`POST /api/v1/wakes/${record.id}/lease`]: { lease: 'l2', items: [decline] },
   });
   await expect(card.wait()).rejects.toMatchObject({ status: 410 });
   expect(seen.some((s) => s.route.includes('/lease'))).toBe(true);
+});
+it('takes the newest answer when another consumer already took it', async () => {
+  const record = await sealed.sealedCard('message', approval, { status: 'answered' });
+  const submit = { type: 'submit', action: 'approve', value: {} };
+  const request = await e2ee.envelopeDigest(record.state!);
+  const old = await sealed.sealedItem(record.id, 'answer', { ...submit, request: 'r'.repeat(43) });
+  const answer = await sealed.sealedItem(record.id, 'answer', { ...submit, request }, { seq: 2 });
+  serve({
+    [`GET /api/v1/cards/${record.id}/items`]: { items: [old, answer] },
+    'GET /api/v1/cards/': record,
+    [`POST /api/v1/wakes/${record.id}/lease`]: { items: [] },
+  });
+  const card = await new Herald({ apiKey: token, url }).getCard(record.id);
+  expect((await card.wait()).item.id).toBe(answer.id);
 });
 it('reveals secret file fields as downloadable attachments, refusing malformed ones', async () => {
   const id = crypto.randomUUID();

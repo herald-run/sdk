@@ -1,6 +1,6 @@
 import { CHAT_CUT, type KeyedSession } from './keyed.js';
 import { HeraldError } from './http.js';
-import { E2eeError, UNVOUCHED } from './e2ee/index.js';
+import { E2eeError, UNVOUCHED, envelopeDigest } from './e2ee/index.js';
 import type { LiveSocket } from './socket.js';
 import {
   diffPatch,
@@ -252,7 +252,8 @@ export class Card {
       await card.#resealing(() => card.#store(sealed.state));
       return card;
     }
-    const view: CardView = { ...record, state: sealed.state, e2ee: true };
+    const stateDigest = await envelopeDigest(sealed.sealed);
+    const view: CardView = { ...record, state: sealed.state, stateDigest, e2ee: true };
     return new Card(ctx, view);
   }
   /**
@@ -310,7 +311,14 @@ export class Card {
         { sealed, rev: this.#view.stateRev, files },
         { method: 'PUT' },
       );
-      this.#view = { ...this.#view, state, stateRev: result.stateRev, rev: result.rev };
+      const stateDigest = await envelopeDigest(sealed);
+      this.#view = {
+        ...this.#view,
+        state,
+        stateDigest,
+        stateRev: result.stateRev,
+        rev: result.rev,
+      };
     } catch (error) {
       // Only the owner writes state, so a stale revision means another copy of this client.
       if (retried || !(error instanceof HeraldError) || error.code !== cardErrors.stale)
@@ -516,11 +524,12 @@ export class Card {
       if (event.type !== 'submit') throw new HeraldError('Malformed answer.', 502, this.id);
       return { ...(event.action && { action: event.action }), values: event.value as T, item };
     };
-    // A request answered while another consumer held the lease: find the answer in its items.
+    // A request answered while another consumer held the lease: its newest answer.
     const idle = async () => {
       const view = await this.refresh();
       if (view.status === 'open' || view.status === undefined) return;
-      found = (await this.items()).find((i) => i.kind === 'answer' || i.kind === 'decline');
+      const items = await this.items({ before: Number.MAX_SAFE_INTEGER });
+      found = items.filter((i) => i.kind === 'answer' || i.kind === 'decline').at(-1);
       if (!found) throw new HeraldError(`Request ${view.status}.`, 410, this.id);
       stop.abort();
     };
@@ -566,7 +575,7 @@ export class Card {
         head,
         state: sealed,
       });
-      this.#view = { ...this.#view, ...record, state };
+      this.#view = { ...this.#view, ...record, state, stateDigest: await envelopeDigest(sealed) };
       this.#writes.stored(state);
       return record.members;
     });

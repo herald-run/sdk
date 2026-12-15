@@ -91,12 +91,12 @@ it('needs a voucher for a stale signer, never an agent, and refuses rollback and
   const { tip } = await verify(chain);
   await expect(verify(chain, away, { vouched: (h: string) => h === tip })).resolves.toBeTruthy();
   await expect(verify(chain, away, { pin: { version: 2, hash: tip } })).resolves.toBeTruthy();
-  // A later person's link vouches; an agent's leave does not.
+  // With v1 stale too, no head lists people before it: only the owner may vouch, not Ann's leave.
   const ann = [
     ...chain,
     await sign('h:ann', await e2ee.nextChatHead(chain[1]!.head, ['h:own', 'a:bot'])),
   ];
-  await expect(verify(ann, away)).resolves.toBeTruthy();
+  await expect(verify(ann, away)).rejects.toThrow(e2ee.UNVOUCHED);
   const bot = [
     ...chain,
     await sign('a:bot', await e2ee.nextChatHead(chain[1]!.head, ['h:own', 'h:ann'])),
@@ -119,6 +119,41 @@ it('needs a voucher for a stale signer, never an agent, and refuses rollback and
   await expect(e2ee.checkPin(store, id, chain.slice(0, 1), 'x')).rejects.toThrow('rolled back');
   const fork = await chainOf(['h:own', ['h:own', 'h:ben']]);
   await expect(e2ee.checkPin(store, id, fork, (await verify(fork)).tip)).rejects.toThrow('forked');
+});
+
+it('vouches only at or past the last stale link, and only by people on the head before it', async () => {
+  // v2: Ben leaves, then leaves the workspace. v3 is forged under the owner's name, adding Boss.
+  const chain = await chainOf(['h:ben', ['h:own', 'h:ann', 'a:bot', 'a:far']]);
+  const forged = await e2ee.nextChatHead(chain[1]!.head, [...chain[1]!.head.members, 'h:boss']);
+  const bad = [...chain, await sign('h:own', forged, 'h:boss')];
+  const away = directory(
+    false,
+    Object.keys(sets).filter((p) => p !== 'h:ben'),
+  );
+  const [tip2, tip3] = [await e2ee.headHash(chain[1]!.head), await e2ee.headHash(forged)];
+  const pin = { version: 2, hash: tip2 };
+  await expect(verify(chain, away, { pin })).resolves.toBeTruthy();
+  await expect(verify(bad, away, { pin })).rejects.toThrow(e2ee.UNVOUCHED);
+  await expect(verify(bad, away, { vouched: (h: string) => h === tip2 })).rejects.toThrow(
+    e2ee.UNVOUCHED,
+  );
+  // Boss, whom the forged link added, cannot vouch for it, by an item or by leaving again.
+  const by = (who: string) => (h: string, from: readonly string[]) =>
+    h === tip3 && from.includes(who);
+  await expect(verify(bad, away, { vouched: by('h:boss') })).rejects.toThrow(e2ee.UNVOUCHED);
+  await expect(verify(bad, away, { vouched: by('h:ann') })).resolves.toBeTruthy();
+  const left = await sign('h:boss', await e2ee.nextChatHead(forged, chain[1]!.head.members));
+  await expect(verify([...bad, left], away)).rejects.toThrow(e2ee.UNVOUCHED);
+  // A later person's link vouches when they were on v2; an agent's does not.
+  const after = (by: string) =>
+    e2ee
+      .nextChatHead(
+        forged,
+        forged.members.filter((m) => m !== by),
+      )
+      .then((h) => sign(by, h));
+  await expect(verify([...bad, await after('h:ann')], away)).resolves.toBeTruthy();
+  await expect(verify([...bad, await after('a:bot')], away)).rejects.toThrow(e2ee.UNVOUCHED);
 });
 
 it('binds chat contexts to team workspaces and their record kind', async () => {
