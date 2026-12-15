@@ -1,0 +1,39 @@
+{
+  "type": "custom",
+  "title": "Deploys today",
+  "data": {
+    "count": 3,
+    "last": "web 2.4.1"
+  },
+  "sizes": {
+    "min": {
+      "w": 1,
+      "h": 1
+    },
+    "default": {
+      "w": 2,
+      "h": 1
+    },
+    "max": {
+      "w": 4,
+      "h": 2
+    }
+  },
+  "compact": {
+    "el": "stack",
+    "dir": "col",
+    "children": [
+      {
+        "el": "metric",
+        "bind": "/count",
+        "label": "Deploys today"
+      },
+      {
+        "el": "text",
+        "bind": "/last",
+        "size": "small",
+        "tone": "muted"
+      }
+    ]
+  }
+}

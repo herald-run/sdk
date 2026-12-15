@@ -12,19 +12,14 @@ import {
   type SealedStep,
 } from '../fixtures/contracts';
 import { b64u, keyringKeys, open, openFile, parseToken, sealedSize } from './e2ee/index';
-import { Herald, HeraldError } from './index';
+import { Herald, HeraldError, type Panel } from './index';
 afterEach(() => vi.restoreAllMocks());
 type Args = { body: never; key?: string; id: string };
 /** Every SDK step of the shared contract fixtures without content, as this client makes it. */
 const calls: Record<string, (h: Herald, a: Args) => Promise<unknown>> = {
-  register: (h, a) => h.register(a.body),
-  destinations: (h) => h.destinations(),
-  'update-destination': (h, a) => h.updateDestination(a.id, a.body),
-  'get-missing': (h, a) => h.get(a.id),
-  'rotate-secret': (h, a) => h.rotateDestinationSecret(a.id),
+  'get-missing': (h, a) => h.getPanel(a.id),
   account: (h) => h.account(),
   keys: (h) => h.keys(),
-  'delete-destination': (h, a) => h.deleteDestination(a.id),
   integrations: (h) => h.integrations(),
 };
 /** Answers fetches with the step's replies, recording each request. */
@@ -125,27 +120,33 @@ type Calls = Record<
   (h: Herald, s: SealedStep, id: string, key?: string) => Promise<unknown>
 >;
 /** The keyed client's call for every `e2ee` step. */
+let note: Panel, request: Panel;
+const view = async (panel: Promise<Panel>) => (await panel).view;
 const sealedCalls: Calls = {
   keys: (h) => h.keys(),
   upload: (h) => h.upload('notes.txt', new TextEncoder().encode('hello'), 'text/plain'),
-  send: (h, s, _, key) => h.send(s.input as never, key),
-  get: (h, _, id) => h.get(id),
-  thread: (h, _, id) => h.thread(id, 0),
-  'get-tampered': (h, _, id) => h.get(id),
-  'get-locked': (h, _, id) => h.get(id),
-  'get-replayed': (h, _, id) => h.get(id),
-  'get-unsealed-answer': (h, _, id) => h.get(id),
-  'get-unsealed-from-keyed': (h, _, id) => h.get(id),
-  'send-secret-form': (h, s, _, key) => h.send(s.input as never, key),
+  send: async (h, s) => (note = await h.send(s.input as never)).view,
+  ask: (h, s) => view(h.askPanel(s.input as never)),
+  get: async (h, _, id) => (request = await h.getPanel(id)).view,
+  items: () => request.items(),
+  'get-tampered': (h, _, id) => view(h.getPanel(id)),
+  'get-locked': (h, _, id) => view(h.getPanel(id)),
+  'get-replayed': (h, _, id) => view(h.getPanel(id)),
+  'get-unsealed': (h, _, id) => view(h.getPanel(id)),
+  'send-secret-form': (h, s) => view(h.askPanel(s.input as never)),
   'collect-secrets': (h, _, id) => h.revealSecrets(id),
-  'claim-task': (h, s, id) => h.claimTask(id, s.request.body as never),
-  'claim-unsealed-task': (h, s, id) => h.claimTask(id, s.request.body as never),
-  'task-logs': (h, s, id, key) => h.updateTask(id, s.input as never, { idempotencyKey: key }),
-  'read-task-logs': async (h, _, id) => ({ logs: await h.taskLogs(id) }),
-  'complete-task': (h, s, id) => h.updateTask(id, s.input as never),
+  'append-log': async (_, s) => {
+    await note.append(s.input as never);
+    await note.flush();
+  },
+  'set-state': async (_, s) => {
+    await note.set(s.input as never);
+    await note.flush();
+  },
+  live: (_, s) => note.live(s.input),
   download: async (h, s) =>
     new TextDecoder().decode(await (await h.download(s.input as never)).bytes()),
-  'offer-secret': (h, s, _, key) => h.send(s.input as never, key),
+  'offer-secret': (h, s) => view(h.send(s.input as never)),
   'secret-receiver': (h, _, id) => h.secretReceiver(id),
   'secret-receiver-forged': (h, _, id) => h.secretReceiver(id),
 };
@@ -198,8 +199,8 @@ it('replays the keyed scenario: seals requests, opens responses', async () => {
       });
       expect(opened, step.name).toEqual(payload);
       expect({ ...mine.ctx, id: 0 }, step.name).toEqual({ ...theirs.ctx, id: 0 });
-      // A sealed message's record ID is random per send and bound into its context.
-      if (mine.ctx.t === 'message') {
+      // A new panel's or item's ID is random and bound into its context.
+      if ('id' in mine.ctx && 'id' in body) {
         expect(body.id, step.name).toBe(mine.ctx.id);
         body.id = want.id;
       }

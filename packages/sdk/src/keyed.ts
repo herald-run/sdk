@@ -10,27 +10,33 @@ import {
   type WorkspacePin,
 } from './e2ee/index.js';
 import {
-  answersSchema,
-  matchesAction,
-  messageInputSchema,
-  messageSenderSchema,
-  roomIdSchema,
-  sealedMessageInputSchema,
-  sessionInputSchema,
-  sessionValues,
-  validateAnswers,
+  answerFits as fits,
+  fileSchema,
+  itemSchema,
+  ownerItemKinds,
+  panelLimits,
+  panelStateSchemaFor,
+  parsePanelState,
+  personItemKinds,
   type Attachment,
+  type ItemKind,
+  type ItemPayload,
+  type ItemRecord,
+  type ItemView,
   type KeyDirectory,
-  type Message,
-  type MessageRequest,
-  type SealedMessageInput,
-  type TaskLog,
+  type PanelEvent,
+  type PanelFile,
+  type PanelRecord,
+  type PanelState,
+  type PanelType,
+  type PanelView,
 } from './schema/index.js';
 import { HeraldError } from './http.js';
-/** An attachment with its file key; keyed uploads return one and keyed messages carry them. */
+import { canon } from './e2ee/canon.js';
+import { hkdf, hmac } from './e2ee/hash.js';
+import { bytesOf, utf8 } from './e2ee/bytes.js';
+/** An attachment with its file key; keyed uploads return one and opened panels carry them. */
 export type FileAttachment = Attachment & { key?: string };
-/** A task log line; sealed lines are opened, or flagged when they cannot be. */
-export type OpenedLog = TaskLog & { e2ee?: boolean; locked?: boolean; unverified?: boolean };
 type State = {
   directory: KeyDirectory;
   account: string;
@@ -69,49 +75,10 @@ type Payload = Record<string, unknown>;
 /** Picks the one kid allowed to sign an envelope, from the verified directory. */
 type SignerOf = (s: State, env?: SealedEnvelope) => string | undefined;
 const NO_ENTRY = 'No recipient entry for these keys.';
-const CONTENT = [
-  'title',
-  'body',
-  'kind',
-  'fields',
-  'blocks',
-  'actions',
-  'requiresReview',
-  'runId',
-  'checkpointId',
-  'group',
-  'refuseLabel',
-  'room',
-  'as',
-] as const;
-const ENVELOPE_LIMIT = 20_000;
-const fileEntry = z.object({
-  id: z.string().uuid(),
-  name: z.string().max(200),
-  type: z.string().max(120),
-  size: z.number().int().nonnegative(),
-  key: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-});
-const fileList = z.array(fileEntry).max(30).optional();
+const fileList = z.array(fileSchema).max(30).optional();
 const fail = (message: string): never => {
   throw new E2eeError(message);
 };
-/** A shallow copy without `keys` and without undefined values. */
-function omit<T extends object>(value: T, ...keys: string[]): T {
-  const entries = Object.entries(value).filter(([k, v]) => v !== undefined && !keys.includes(k));
-  return Object.fromEntries(entries) as T;
-}
-/** Placeholder content for a record that could not be opened or verified. */
-function strip<M extends Message>(m: M, flag: 'locked' | 'unverified'): M {
-  const out: Message = { ...omit(m, 'blocks', 'actions', 'session'), e2ee: true, [flag]: true };
-  const title = m.kind === 'secret' ? 'Encrypted secret' : 'Encrypted message';
-  if (m.direction !== 'outbound') Object.assign(out, { title, body: '', fields: [] });
-  if (m.response) out.response = { ...omit(m.response, 'actionId'), values: {} };
-  if (m.input) out.input = { ...omit(m.input, 'session'), values: {} };
-  if (m.result) out.result = omit(m.result, 'error');
-  if (m.execution) out.execution = omit(m.execution, 'error');
-  return out as M;
-}
 /** End-to-end encryption for one keyed token: seals what it sends, opens what it reads. */
 export class KeyedSession {
   readonly seed: string;
@@ -341,10 +308,10 @@ export class KeyedSession {
     return [{ kid: t.kid, box: t.box }, me];
   };
   /** A record's team; `record` loads it when this session has not opened it yet. */
-  async teamOf(id: string, record?: () => Promise<Message>): Promise<string | undefined> {
+  async teamOf(id: string, record?: () => Promise<PanelRecord>): Promise<string | undefined> {
     const s = await this.state();
     if (!s.ws) return undefined;
-    if (!this.#teams.has(id) && record) await this.openRecord(await record());
+    if (!this.#teams.has(id) && record) await this.openPanel(await record());
     return this.#teams.get(id) ?? fail('The record has no team.');
   }
   /** Opens `env` if exactly the kid `signer` picks signed it; a new certificate triggers a refetch. */
@@ -375,300 +342,208 @@ export class KeyedSession {
   /** The account identity, or in a team workspace the member named by `ctx.member`. */
   static #identity: SignerOf = (s, env) =>
     s.ws ? s.ws.members.get(String(env?.ctx.member))?.kid : s.identityKid;
-  static #integration =
-    (id?: string): SignerOf =>
-    (s) =>
-      id ? s.kids.get(id) : undefined;
   #learn(files: FileAttachment[] = []) {
     for (const file of files) if (file.key) this.files.set(file.id, file);
   }
-  /** The keyed digest the server stores for a `threadKey`. */
-  threadKey(name: string) {
-    return e2ee.threadDigest(this.seed, name);
+  /** A panel key's keyed digest, which the server stores, and the panel ID derived from it. */
+  async panelKey(key: string): Promise<{ key: string; id: string }> {
+    if (typeof key !== 'string' || !key || key.length > 200)
+      fail('A panel key is 1 to 200 characters.');
+    const secret = await hkdf(bytesOf(this.seed, 32), 'herald/e2ee/v1 panel');
+    const digest = await hmac(secret, utf8(canon({ key })));
+    const raw = (await hmac(secret, utf8('id'), digest)).slice(0, 16);
+    raw[6] = (raw[6]! & 0x0f) | 0x80; // UUID version 8
+    raw[8] = (raw[8]! & 0x3f) | 0x80;
+    const hex = [...raw].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const id = [0, 8, 12, 16, 20, 32].reduce<string[]>(
+      (parts, at, i, all) => (i ? [...parts, hex.slice(all[i - 1], at)] : parts),
+      [],
+    );
+    return { key: e2ee.b64u.encode(digest), id: id.join('-') };
   }
-  /**
-   * Seals a message request under a new record ID. Secret offers seal their title and body; the
-   * value itself goes to the receiver the account signs.
-   */
-  async sealMessage(input: MessageRequest, idempotencyKey: string): Promise<SealedMessageInput> {
-    const parsed = messageInputSchema.safeParse(input);
-    if (!parsed.success) throw new HeraldError(z.prettifyError(parsed.error), 400);
-    const s = await this.state();
-    const id = crypto.randomUUID();
-    const team = this.#team(s, parsed.data.team);
-    if (team) this.#teams.set(id, team);
-    const seal = async (payload: Payload) => ({
-      id,
-      ...(team ? { team } : {}),
-      sealed: await e2ee.seal({
-        payload,
-        ctx: { t: 'message', account: s.account, id, ...(team ? { team } : {}) },
-        signer: s.me,
-        to: this.#to(s, team),
-      }),
-      digest: await e2ee.idempotencyDigest(this.seed, payload, idempotencyKey),
-      taskId: parsed.data.taskId,
-      replyTo: parsed.data.replyTo,
-      ...(parsed.data.threadKey
-        ? { threadKey: await e2ee.threadDigest(this.seed, parsed.data.threadKey) }
-        : {}),
-      expiresAt: parsed.data.expiresAt,
-      expiresIn: parsed.data.expiresIn,
-    });
-    if (parsed.data.kind === 'secret') {
-      const { title, body, as } = parsed.data;
-      return sealedMessageInputSchema.parse({
-        ...(await seal({ kind: 'secret', title, body, ...(as ? { as } : {}) })),
-        kind: 'secret',
-        asks: false,
-      });
+  /** The signing key of a panel member principal, if it may sign for the envelope's team. */
+  #signKey(
+    s: State,
+    principal: string,
+    env: SealedEnvelope,
+  ): { kid: string; sign: string } | undefined {
+    const id = principal.slice(2);
+    const team = env.ctx.team;
+    if (principal.startsWith('a:')) {
+      const kid = s.kids.get(id);
+      if (!kid) return undefined;
+      if (!s.ws) return { kid, sign: s.signers.get(kid)! };
+      const cert = s.certs.get(kid);
+      return cert?.teams.includes(team as string) ? { kid, sign: cert.sign } : undefined;
     }
-    const data = parsed.data;
-    const attachments = ((input.attachments || []) as FileAttachment[]).map((file) => {
-      const known = { ...this.files.get(file.id), ...file };
-      if (!known.key) fail(`Attachment ${file.id} was not uploaded by this keyed client.`);
-      return fileEntry.parse({
-        id: known.id,
-        name: known.name,
-        type: known.type,
-        size: known.size,
-        key: known.key,
-      });
-    });
-    const payload: Payload = { attachments };
-    for (const key of CONTENT) if (data[key] !== undefined) payload[key] = data[key];
-    return sealedMessageInputSchema.parse({
-      ...(await seal(payload)),
-      asks: data.kind === 'form' || !!data.fields.length || !!data.actions?.length,
-      attachments: attachments.map((file) => ({ id: file.id })),
+    if (!principal.startsWith('h:')) return undefined;
+    if (!s.ws) return id === s.account ? { kid: s.identityKid, sign: s.identity } : undefined;
+    const member = s.ws.members.get(id);
+    return member?.teams.includes(team as string)
+      ? { kid: member.kid, sign: member.identity }
+      : undefined;
+  }
+  /** Opens `env` if the panel member `principal` signed it; a new key triggers one refetch. */
+  async #openFrom<T extends Payload>(
+    env: SealedEnvelope,
+    expect: Record<string, string | number | undefined> & { t: string },
+    principal: string,
+  ): Promise<T> {
+    let s = await this.state();
+    if (this.#signKey(s, principal, env)?.kid !== env.from) s = await this.state(true);
+    const key = this.#signKey(s, principal, env);
+    if (s.ws && typeof expect.team !== 'string') fail('The record has no team.');
+    if (!s.ws) delete expect.team;
+    return e2ee.open<T>(env, {
+      recipients: [s.me],
+      signers: (from) => (key && from === key.kid ? key.sign : undefined),
+      expect: { ...(expect as Record<string, string | number>), t: expect.t, account: s.account },
     });
   }
-  /**
-   * Opens a record's sealed parts into a plain record with `e2ee: true`; failures are flagged.
-   * Content comes only from verified envelopes: an unsealed record and a sealed request with an
-   * unsealed answer are `unverified`.
-   */
-  async openRecord<M extends Message>(m: M, options: { task?: boolean } = {}): Promise<M> {
-    if (!m || typeof m !== 'object') return m;
-    const { ws, mine } = await this.state();
-    const task = options.task || m.direction === 'outbound';
-    // `answeredBy` comes only from a verified answer.
-    m = { ...m, ...(m.response ? { response: omit(m.response, 'by') } : {}) };
-    delete m.answeredBy;
-    if (m.decline) m = { ...m, decline: omit(m.decline, 'by', 'note') };
+  /** Files with their keys: given keys, else keys this session uploaded or opened. */
+  fileKeys(files: FileAttachment[] = []): PanelFile[] {
+    return files.map((file) => {
+      const known = { ...this.files.get(file.id), ...file };
+      if (!known.key) fail(`File ${file.id} was not uploaded by this keyed client.`);
+      return fileSchema.parse(known);
+    });
+  }
+  #seal = async (
+    s: State,
+    payload: Payload,
+    ctx: Record<string, string | number> & { t: string },
+    team: string | undefined,
+    limit: number,
+  ) => {
+    if (utf8(JSON.stringify(payload)).length > limit)
+      throw new HeraldError(`Content is larger than ${limit} bytes.`, 413);
+    return e2ee.seal({
+      payload,
+      ctx: { ...ctx, account: s.account, ...(team ? { team } : {}) },
+      signer: s.me,
+      to: this.#to(s, team),
+    });
+  };
+  /** Checks a state against its type and adds the keys of its files; 400 when it does not fit. */
+  panelState(type: PanelType, input: unknown): PanelState {
     try {
-      if (task) {
-        if (!m.input?.sealed) fail('This task is not end-to-end encrypted.');
-        if (m.recipientId) this.#runners.set(m.id, m.recipientId);
-      } else if (!m.sealed) fail('This message is not end-to-end encrypted.');
-      // The server's `team` counts only once the envelope's signed `ctx.team` matched it.
-      if (ws && !mine!.teams.includes(m.team as string))
-        fail('The record is outside the teams this connection is certified for.');
-      let out: M = { ...m, e2ee: true };
-      if (task) out = await this.#task(out, m.input!.sealed!);
-      else out = await this.#content(out, m.sealed!);
-      if (ws) this.#teams.set(m.id, m.team!);
-      if (!task && m.response?.sealed)
-        out = await this.#response(out, m.sealed!, m.response.sealed);
-      if (!task && m.declined && m.decline?.sealed)
-        out = await this.#decline(out, m.sealed!, m.decline.sealed);
-      if (
-        !task &&
-        !m.response?.sealed &&
-        out.kind !== 'secret' &&
-        (m.response || m.status === 'answered')
-      )
-        fail('A sealed request needs a sealed answer.');
-      for (const key of ['result', 'execution'] as const) {
-        if (!m[key]) continue;
-        const env = m[key].sealed;
-        let error: unknown;
-        if (env) {
-          const runner = KeyedSession.#integration(m.recipientId);
-          const expect = { t: 'result', task: m.id, team: m.team };
-          ({ error } = await this.#open(env, expect, runner));
-          if (error !== undefined && error !== null && typeof error !== 'string')
-            fail('Malformed task result.');
-        }
-        out = { ...out, [key]: omit({ ...omit(m[key], 'error'), error: error ?? undefined }) };
-      }
-      return out;
+      const raw = input as PanelState;
+      return parsePanelState(type, raw?.files ? { ...raw, files: this.fileKeys(raw.files) } : raw);
+    } catch (error) {
+      if (error instanceof E2eeError) throw error;
+      throw new HeraldError((error as Error).message, 400);
+    }
+  }
+  /**
+   * Seals a panel's state (`ctx.t = "panel"`) after checking it against its type. `team` is an ID
+   * or slug; a new panel takes the connection's default team.
+   */
+  async sealPanel(
+    panel: { id: string; type: PanelType; team?: string },
+    input: unknown,
+  ): Promise<{ sealed: SealedEnvelope; files: string[]; team?: string; state: PanelState }> {
+    const s = await this.state();
+    const state = this.panelState(panel.type, input);
+    const team = this.#teams.get(panel.id) ?? this.#team(s, panel.team);
+    if (team) this.#teams.set(panel.id, team);
+    const ctx = { t: 'panel', id: panel.id, type: panel.type };
+    const sealed = await this.#seal(s, state, ctx, team, panelLimits.stateBytes);
+    return { sealed, files: (state.files || []).map((f) => f.id), team, state };
+  }
+  /**
+   * Opens a panel record: its state is checked against the type and its owner's signature.
+   * Failures leave `state` out and flag the view `locked` or `unverified`.
+   */
+  async openPanel(record: PanelRecord): Promise<PanelView> {
+    const { state, ...meta } = record;
+    const view: PanelView = { ...meta, e2ee: true };
+    try {
+      const { ws, mine } = await this.state();
+      if (!state) fail('The panel has no sealed state.');
+      if (ws && !mine!.teams.includes(record.team as string))
+        fail('The panel is outside the teams this connection is certified for.');
+      const expect = { t: 'panel', id: record.id, type: record.type, team: record.team };
+      const opened = await this.#openFrom(state!, expect, record.owner);
+      const parsed = panelStateSchemaFor(record.type).safeParse(opened);
+      if (!parsed.success) fail('Malformed panel state.');
+      this.#learn(parsed.data!.files);
+      if (ws) this.#teams.set(record.id, record.team!);
+      return { ...view, state: parsed.data };
     } catch (error) {
       if (!(error instanceof E2eeError)) throw error;
-      return strip(m, error.message === NO_ENTRY ? 'locked' : 'unverified');
+      return { ...view, [error.message === NO_ENTRY ? 'locked' : 'unverified']: true };
     }
   }
-  /** Task IDs → the integration that runs them, so logs open only under its key. */
-  #runners = new Map<string, string>();
-  async #content<M extends Message>(out: M, env: SealedEnvelope): Promise<M> {
-    const sender = KeyedSession.#integration(out.senderId);
-    const opened = await this.#open(env, { t: 'message', id: out.id, team: out.team }, sender);
-    const { attachments, room, as, ...rest } = opened;
-    const files = fileList.safeParse(attachments);
-    // A malformed room or sender loses the link or name, not the message.
-    const linked = roomIdSchema.safeParse(room);
-    const named = messageSenderSchema.safeParse(as);
-    const parsed = messageInputSchema.safeParse({
-      ...rest,
-      ...(linked.success && { room: linked.data }),
-      ...(named.success && { as: named.data }),
-      attachments: files.data,
-    });
-    if (!files.success || !parsed.success) return fail('Malformed message content.');
-    if ((parsed.data.kind === 'secret') !== (out.kind === 'secret'))
-      fail('The message kind does not match its record.');
-    this.#learn(files.data);
-    const content: Payload = {};
-    for (const key of CONTENT) content[key] = (parsed.data as Payload)[key];
-    // Server copies of content fields are dropped; only the envelope's count.
-    return { ...omit(out, ...CONTENT), ...omit(content), attachments: files.data || [] } as M;
-  }
-  async #task<M extends Message>(out: M, env: SealedEnvelope): Promise<M> {
-    const expect = {
-      t: 'task',
-      id: out.id,
-      destination: out.destinationId!,
-      type: out.typeId!,
-      team: out.team,
-    };
-    const opened = await this.#open(env, expect, KeyedSession.#identity);
-    const { values = {}, session, attachments } = opened;
-    const answers = answersSchema.safeParse(values);
-    const typed = session === undefined ? undefined : sessionInputSchema.safeParse(session);
-    const files = fileList.safeParse(attachments);
-    if (!answers.success || !files.success || (typed && !typed.success))
-      fail('Malformed task input.');
-    this.#learn(files.data);
-    const run = typed?.data;
-    // Like plaintext tasks: flat values for runners reading `response.values`, plus `session`.
-    const flat = run ? { ...answers.data!, ...sessionValues(run) } : answers.data!;
-    // Server copies of the input, session and answer are dropped; only the envelope's count.
-    return {
-      ...omit(out, 'session', 'blocks', 'actions'),
-      input: { ...omit(out.input!, 'session'), values: answers.data!, ...(run ? { session } : {}) },
-      response: out.response && { ...omit(out.response, 'actionId'), values: flat },
-      ...(run ? { session: omit({ ...run, attachments: undefined }) } : {}),
-      attachments: files.data || [],
-    } as M;
-  }
-  /** Opens the note of a declined request; only the account (or the team member) may sign it. */
-  async #decline<M extends Message>(out: M, request: SealedEnvelope, env: SealedEnvelope) {
-    const expect = {
-      t: 'decline',
-      message: out.id,
-      request: await e2ee.envelopeDigest(request),
-      team: out.team,
-    };
-    const { note } = await this.#open(env, expect, KeyedSession.#identity);
-    if (typeof note !== 'string' || note.length > 1000) fail('Malformed decline note.');
-    const by = (await this.state()).ws ? (env.ctx.member as string) : undefined;
-    return { ...out, decline: omit({ ...out.decline!, note, by }) };
-  }
-  async #response<M extends Message>(out: M, request: SealedEnvelope, env: SealedEnvelope) {
-    const expect = {
-      t: 'response',
-      message: out.id,
-      request: await e2ee.envelopeDigest(request),
-      team: out.team,
-    };
-    const { values, actionId, attachments } = await this.#open(env, expect, KeyedSession.#identity);
-    const answers = answersSchema.safeParse(values);
-    const files = fileList.safeParse(attachments);
-    if (
-      !answers.success ||
-      !files.success ||
-      (actionId !== undefined && typeof actionId !== 'string')
-    )
-      return fail('Malformed answer.');
-    const action = actionId as string | undefined;
-    const valid = action
-      ? matchesAction(out.actions, action, answers.data)
-      : !(out.actions?.length && !out.fields.length) &&
-        !Object.keys(validateAnswers(out.fields, answers.data, out.response!.secretFields)).length;
-    if (!valid) fail('The answer does not match the request.');
-    this.#learn(files.data);
-    const answer = (files.data || []).filter((f) => !out.attachments.some((a) => a.id === f.id));
-    // Verified: the signer is this member of the request's team.
-    const by = (await this.state()).ws ? (env.ctx.member as string) : undefined;
-    return {
-      ...out,
-      ...(by ? { answeredBy: by } : {}),
-      response: omit({ ...out.response!, values: answers.data, actionId: action, by }),
-      attachments: [...out.attachments, ...answer],
-    };
+  /** Seals an item for a panel this session opened or created (`ctx.t = "item"`). */
+  async sealItem(
+    panel: { id: string; type: PanelType; team?: string },
+    kind: ItemKind,
+    payload: Payload,
+    id: string = crypto.randomUUID(),
+  ): Promise<{ id: string; kind: ItemKind; sealed: SealedEnvelope; files: string[] }> {
+    const s = await this.state();
+    const schema = itemSchema(kind);
+    const withFiles = payload.files
+      ? { ...payload, files: this.fileKeys(payload.files as FileAttachment[]) }
+      : payload;
+    const parsed = schema.safeParse(withFiles);
+    if (!parsed.success) throw new HeraldError(z.prettifyError(parsed.error), 400);
+    const team = this.#teams.get(panel.id) ?? (s.ws ? this.#team(s, panel.team) : undefined);
+    const ctx = { t: 'item', panel: panel.id, id, kind };
+    const sealed = await this.#seal(s, parsed.data as Payload, ctx, team, panelLimits.itemBytes);
+    const files = ((parsed.data as { files?: PanelFile[] }).files || []).map((f) => f.id);
+    return { id, kind, sealed, files };
   }
   /**
-   * Opens a task's log lines; only the integration running the task may sign them. `task`
-   * fetches the record when this session has not opened it yet.
+   * Opens an item of an opened panel. Events, answers and declines must come from a person, logs
+   * and rows from the panel's owner; an answer must fit the request it answers.
    */
-  async openLogs(id: string, logs: TaskLog[], task: () => Promise<Message>): Promise<OpenedLog[]> {
-    if (!logs.length) return logs;
-    if (!this.#runners.has(id)) await this.openRecord(await task(), { task: true });
-    const runner = this.#runners.get(id);
-    return Promise.all(
-      logs.map(async (log): Promise<OpenedLog> => {
-        try {
-          if (!log.sealed) fail('This log line is not end-to-end encrypted.');
-          const expect = { t: 'log', task: id, seq: log.sequence, team: this.#teams.get(id) };
-          const signer = KeyedSession.#integration(runner);
-          const { text } = await this.#open(log.sealed!, expect, signer);
-          return typeof text === 'string' ? { ...log, text, e2ee: true } : fail('Malformed log.');
-        } catch (error) {
-          if (!(error instanceof E2eeError)) throw error;
-          return {
-            ...log,
-            text: '',
-            e2ee: true,
-            [error.message === NO_ENTRY ? 'locked' : 'unverified']: true,
-          };
-        }
-      }),
-    );
+  async openItem(panel: PanelView, record: ItemRecord): Promise<ItemView> {
+    const { sealed, ...meta } = record;
+    const view: ItemView = { ...meta, e2ee: true };
+    try {
+      if (record.panel !== panel.id) fail('The item belongs to another panel.');
+      if (personItemKinds.includes(record.kind) && !record.sender.startsWith('h:'))
+        fail('Only a person sends this item.');
+      if (ownerItemKinds.includes(record.kind) && record.sender !== panel.owner)
+        fail("Only the panel's owner sends this item.");
+      const expect = {
+        t: 'item',
+        panel: panel.id,
+        id: record.id,
+        kind: record.kind,
+        team: panel.team,
+      };
+      const opened = await this.#openFrom(sealed, expect, record.sender);
+      const parsed = itemSchema(record.kind).safeParse(opened);
+      if (!parsed.success) fail('Malformed item.');
+      const payload = parsed.data as ItemPayload;
+      if (record.kind === 'answer' && !fits(panel.state, payload as PanelEvent))
+        fail('The answer does not match the request.');
+      this.#learn((payload as { files?: PanelFile[] }).files);
+      return { ...view, payload };
+    } catch (error) {
+      if (!(error instanceof E2eeError)) throw error;
+      return { ...view, [error.message === NO_ENTRY ? 'locked' : 'unverified']: true };
+    }
   }
-  /** Seals log text (at most 4,096 characters per line) and the error of a task update. */
-  async sealUpdate(
-    task: string,
-    update: { error?: string; logs?: TaskLog[] } & Payload,
-    record?: () => Promise<Message>,
-  ) {
+  /** Seals a live frame's payload: a data patch on state revision `rev`, or presence. */
+  async sealLive(panel: { id: string; team?: string }, rev: number, payload: Payload) {
     const s = await this.state();
-    const team = await this.teamOf(task, record);
-    const { error, logs, ...rest } = update;
-    const seal = async (payload: Payload, ctx: Record<string, string | number> & { t: string }) => {
-      const env = await e2ee.seal({
-        payload,
-        ctx: { ...ctx, account: s.account, ...(team ? { team } : {}) },
-        signer: s.me,
-        to: this.#to(s, team),
-      });
-      return JSON.stringify(env).length > ENVELOPE_LIMIT
-        ? fail('A sealed log line is too large.')
-        : env;
-    };
-    const out: Payload = { ...rest };
-    if (logs)
-      out.logs = await Promise.all(
-        logs.map(async ({ sequence, stream, text, sealed }) => {
-          if (sealed) return { sequence, stream, text: '', sealed };
-          if (text.length > 4096) fail('Log lines hold at most 4,096 characters.');
-          return {
-            sequence,
-            stream,
-            text: '',
-            sealed: await seal({ text }, { t: 'log', task, seq: sequence }),
-          };
-        }),
-      );
-    if (error !== undefined) out.errorSealed = await seal({ error }, { t: 'result', task });
-    return out;
+    const team = this.#teams.get(panel.id) ?? (s.ws ? this.#team(s, panel.team) : undefined);
+    return this.#seal(s, payload, { t: 'live', panel: panel.id, rev }, team, panelLimits.liveBytes);
   }
-  /** A secret answer sealed by the account to this integration only. */
+  /** Opens a live frame from panel member `from`. */
+  openLive(panel: PanelView, frame: { from: string; rev?: number; sealed: SealedEnvelope }) {
+    const expect = { t: 'live', panel: panel.id, rev: frame.rev ?? 0, team: panel.team };
+    return this.#openFrom(frame.sealed, expect, frame.from);
+  }
   /** A secret field's text, or a secret file field's attachments (their keys are learned). */
   async openSecret(
     message: string,
     field: string,
     env: SealedEnvelope,
-    record?: () => Promise<Message>,
+    record?: () => Promise<PanelRecord>,
   ): Promise<string | FileAttachment[]> {
     const expect = { t: 'secret', message, field, team: await this.teamOf(message, record) };
     const { value, files } = await this.#open(env, expect, KeyedSession.#identity);
@@ -681,7 +556,7 @@ export class KeyedSession {
   /** Checks that the account identity signed a claimed secret receiver's one-time key. */
   async checkReceiver<
     R extends { claimId?: string; publicKey?: unknown; sig?: string; member?: string },
-  >(message: string, receiver: R, record?: () => Promise<Message>): Promise<R> {
+  >(message: string, receiver: R, record?: () => Promise<PanelRecord>): Promise<R> {
     if (!receiver.claimId || !receiver.publicKey) return receiver;
     if (!receiver.sig) fail('The secret receiver is not signed by the account.');
     const { identity, ws } = await this.state();

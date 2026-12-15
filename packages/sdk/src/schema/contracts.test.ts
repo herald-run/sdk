@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsSchema, messageInputSchema, validateAnswers, type Field } from './index';
+import { fieldsSchema, messageDraft, requestDraft, validateAnswers, type Field } from './index';
 import { createKeys, seal, unseal } from './crypto';
 describe('form boundaries', () => {
   const choice: Field = {
@@ -19,11 +19,9 @@ describe('form boundaries', () => {
   it('rejects duplicate fields and takes secret fields without a requester key', () => {
     expect(fieldsSchema.safeParse([choice, choice]).success).toBe(false);
     expect(
-      messageInputSchema.safeParse({
-        title: 'Key',
-        fields: [{ id: 'key', label: 'Key', type: 'secret' }],
-      }).success,
-    ).toBe(true);
+      requestDraft({ title: 'Key', fields: [{ id: 'key', label: 'Key', type: 'secret' }] }).state
+        .fields,
+    ).toHaveLength(1);
   });
   it('encrypts long secrets for only the requesting key', async () => {
     const a = await createKeys();
@@ -34,19 +32,15 @@ describe('form boundaries', () => {
     expect(await unseal(envelope, a.privateKey)).toBe(text);
     await expect(unseal(envelope, b.privateKey)).rejects.toThrow();
   });
-  it('discriminates message input on kind and keeps secret offers metadata-only', () => {
-    expect(messageInputSchema.parse({ title: 'Hi' }).kind).toBe('message');
-    const secret = messageInputSchema.parse({ title: 'Key', kind: 'secret', fields: [] });
-    expect(secret).toMatchObject({ kind: 'secret', fields: [], attachments: [] });
+  it('keeps secret offers to a title and body', () => {
+    expect(messageDraft({ title: 'Key', secret: true })).toMatchObject({
+      type: 'message',
+      secret: true,
+    });
     for (const extra of [
       { fields: [{ id: 'a', label: 'A', type: 'text' }] },
-      { blocks: [{ type: 'code', text: 'x' }] },
       { actions: [{ id: 'ok', label: 'OK', values: {} }] },
     ])
-      expect(
-        messageInputSchema.safeParse({ title: 'Key', kind: 'secret', ...extra }).error?.issues[0]
-          .message,
-      ).toMatch(/metadata only/);
-    expect(messageInputSchema.safeParse({ title: 'X', kind: 'task' }).success).toBe(false);
+      expect(() => messageDraft({ title: 'Key', secret: true, ...extra } as never)).toThrow();
   });
 });

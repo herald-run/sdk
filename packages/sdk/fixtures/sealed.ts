@@ -1,9 +1,17 @@
 /**
  * Sealed records for client tests, keyed to the contract fixtures' token: what a server returns
- * for that connection's messages, the owner's answers and tasks to it.
+ * for that connection's panels, and the owner's items and secrets for them.
  */
 import * as e2ee from '../src/e2ee/index';
-import type { KeyDirectory, Message, SealedEnvelope } from '../src/schema/index';
+import type {
+  ItemKind,
+  ItemRecord,
+  KeyDirectory,
+  PanelCreate,
+  PanelRecord,
+  PanelType,
+  SealedEnvelope,
+} from '../src/schema/index';
 import { sealedContracts } from './contracts';
 const { token, keyring, steps } = sealedContracts;
 export { token };
@@ -31,99 +39,54 @@ async function seal(payload: Payload, ctx: Ctx, by: 'owner' | 'runner') {
   const signer = by === 'owner' ? k.identity : k.me;
   return e2ee.seal({ payload, ctx: { ...ctx, account: keyring.account }, signer, to: k.to });
 }
-const placeholders = (record: Partial<Message>) =>
-  ({
-    title: 'Encrypted message',
-    body: '',
-    kind: 'message',
-    fields: [],
-    attachments: [],
-    sender: 'Runner',
-    senderId: runnerId,
-    direction: 'inbound',
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-    read: false,
-    archived: false,
-    ...record,
-  }) as Message;
-/** The record a server stores for a sealed `POST /messages` body. */
-export const stored = (body: {
-  id: string;
-  kind?: string;
-  sealed: SealedEnvelope;
-  asks: boolean;
-}) =>
-  placeholders({
-    id: body.id,
-    kind: (body.kind || 'message') as Message['kind'],
-    sealed: body.sealed,
-    status: body.asks || body.kind === 'secret' ? 'pending' : 'delivered',
-  });
-/** A message from this connection as stored: placeholders, with `content` sealed. */
-export async function sealedMessage(content: Payload, record: Partial<Message> = {}) {
+/** This connection's principal; the person's is `h:<account>`. */
+export const runner = 'a:' + runnerId;
+export const person = 'h:' + keyring.account;
+const now = () => new Date().toISOString();
+/** The record a server stores for a `POST /panels` body. */
+export const stored = (body: PanelCreate, record: Partial<PanelRecord> = {}): PanelRecord => ({
+  id: body.id,
+  ...(body.key && { key: body.key }),
+  type: body.type,
+  owner: runner,
+  members: [person, runner],
+  ...(body.status && { status: body.status }),
+  ...(body.deadline && { deadline: body.deadline }),
+  notify: body.notify ?? ['message', 'request'].includes(body.type),
+  ...(body.secret && { secret: true, secretDelivery: 'offered' as const }),
+  state: body.sealed,
+  stateRev: 1,
+  itemsSeq: 0,
+  lastSeq: 0,
+  alert: 1,
+  read: 0,
+  archived: false,
+  muted: false,
+  rev: 1,
+  createdAt: now(),
+  lastAt: now(),
+  ...record,
+});
+/** A panel of this connection as stored, with `state` sealed. */
+export async function sealedPanel(
+  type: PanelType,
+  state: Payload,
+  record: Partial<PanelRecord> = {},
+): Promise<PanelRecord> {
   const id = record.id || crypto.randomUUID();
-  const payload = { v: 1, kind: 'message', attachments: [], ...content };
-  return placeholders({
-    kind: payload.kind === 'secret' ? 'secret' : 'message',
-    ...record,
-    id,
-    sealed: await seal(payload, { t: 'message', id }, 'runner'),
-  });
+  const sealed = await seal({ v: 1, data: {}, ...state }, { t: 'panel', id, type }, 'runner');
+  return stored({ id, type, sealed, files: [] }, record);
 }
-/** `m` answered by the owner; `secretFields` were answered through secret envelopes. */
-export async function sealedAnswer(
-  m: Message,
-  values: Payload,
-  {
-    actionId,
-    secretFields = [],
-    attachments,
-  }: { actionId?: string; secretFields?: string[]; attachments?: Payload[] } = {},
-) {
-  const ctx = { t: 'response', message: m.id, request: await e2ee.envelopeDigest(m.sealed!) };
-  const payload = {
-    v: 1,
-    values,
-    ...(actionId ? { actionId } : {}),
-    ...(attachments && { attachments }),
-  };
-  const sealed = await seal(payload, ctx, 'owner');
-  return {
-    ...m,
-    status: 'answered',
-    response: { values: {}, secretFields, createdAt: m.createdAt, sealed },
-  } as Message;
-}
-/** An owner's task to this connection. */
-export async function sealedTask(input: Payload, record: Partial<Message> = {}) {
-  const id = record.id || crypto.randomUUID();
-  const destinationId = record.destinationId || crypto.randomUUID();
-  const typeId = record.typeId || 'run';
-  const ctx = { t: 'task', id, destination: destinationId, type: typeId };
-  const sealed = await seal({ v: 1, values: {}, ...input }, ctx, 'owner');
-  return {
-    title: 'Run',
-    body: '',
-    kind: 'message',
-    fields: [],
-    attachments: [],
-    sender: 'Runner',
-    senderId: runnerId,
-    recipientId: runnerId,
-    direction: 'outbound',
-    status: 'queued',
-    createdAt: new Date().toISOString(),
-    read: false,
-    archived: false,
-    execution: { attempt: 0 },
-    ...record,
-    id,
-    destinationId,
-    typeId,
-    input: { destinationId, typeId, values: {}, sealed },
-    response: { values: {}, secretFields: [], createdAt: new Date().toISOString() },
-  } as Message;
+/** An item on `panel`, sealed by the owner (the person) or this connection. */
+export async function sealedItem(
+  panel: string,
+  kind: ItemKind,
+  payload: Payload,
+  { by = 'owner', seq = 1 }: { by?: 'owner' | 'runner'; seq?: number } = {},
+): Promise<ItemRecord> {
+  const id = crypto.randomUUID();
+  const sealed = await seal({ v: 1, ...payload }, { t: 'item', panel, id, kind }, by);
+  return { panel, seq, id, kind, sender: by === 'owner' ? person : runner, at: now(), sealed };
 }
 /** A secret answer the owner sealed to this connection only: text, or a secret file field's files. */
 export async function sealedSecret(message: string, field: string, value: string | Payload[]) {
@@ -138,11 +101,6 @@ export const signedReceiver = async (message: string, publicKey: JsonWebKey) => 
   const sig = await e2ee.signReceiver(keyring, { message, claimId, publicKey });
   return { claimId, publicKey, sig };
 };
-/** A task log line sealed by this connection. */
-export async function sealedLog(task: string, sequence: number, text: string) {
-  const sealed = await seal({ v: 1, text }, { t: 'log', task, seq: sequence }, 'runner');
-  return { sequence, stream: 'stdout' as const, text: '', sealed };
-}
 /** Opens what this connection sealed, as the owner. */
 export async function opened(envelope: SealedEnvelope): Promise<Payload> {
   const k = await keys();

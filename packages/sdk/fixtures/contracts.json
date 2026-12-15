@@ -11,113 +11,15 @@
   },
   "steps": [
     {
-      "name": "register",
-      "request": {
-        "method": "POST",
-        "path": "/api/v1/destinations",
-        "body": {
-          "key": "laptop",
-          "types": [
-            {
-              "id": "run",
-              "label": "Run",
-              "fields": [
-                {
-                  "id": "prompt",
-                  "label": "Prompt",
-                  "type": "text",
-                  "required": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "response": {
-        "status": 201,
-        "body": {
-          "key": "laptop",
-          "name": "Runner",
-          "id": "<id>",
-          "integrationId": "<id>"
-        }
-      }
-    },
-    {
-      "name": "destinations",
-      "request": {
-        "method": "GET",
-        "path": "/api/v1/destinations"
-      },
-      "response": {
-        "status": 200,
-        "body": [
-          {
-            "key": "laptop",
-            "name": "Runner",
-            "id": "<id>",
-            "integrationId": "<id>"
-          }
-        ]
-      }
-    },
-    {
-      "name": "update-destination",
-      "request": {
-        "method": "PUT",
-        "path": "/api/v1/destinations/{register.id}",
-        "body": {
-          "key": "laptop",
-          "types": [
-            {
-              "id": "run",
-              "label": "Run",
-              "fields": [
-                {
-                  "id": "prompt",
-                  "label": "Prompt",
-                  "type": "text",
-                  "required": true
-                }
-              ]
-            }
-          ]
-        }
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "key": "laptop",
-          "name": "Runner",
-          "id": "<id>",
-          "integrationId": "<id>"
-        }
-      }
-    },
-    {
       "name": "get-missing",
       "request": {
         "method": "GET",
-        "path": "/api/v1/messages/00000000-0000-4000-8000-000000000000"
+        "path": "/api/v1/panels/00000000-0000-4000-8000-000000000000"
       },
       "response": {
         "status": 404,
         "body": {
-          "error": "Message not found."
-        }
-      }
-    },
-    {
-      "name": "rotate-secret",
-      "request": {
-        "method": "POST",
-        "path": "/api/v1/destinations/{register.id}/secret",
-        "body": {}
-      },
-      "response": {
-        "status": 409,
-        "body": {
-          "error": "Only webhook destinations have a signing secret."
+          "error": "Panel not found."
         }
       }
     },
@@ -172,19 +74,6 @@
               "sig": "<string>"
             }
           ]
-        }
-      }
-    },
-    {
-      "name": "delete-destination",
-      "request": {
-        "method": "DELETE",
-        "path": "/api/v1/destinations/{register.id}"
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "ok": true
         }
       }
     },
@@ -359,18 +248,9 @@
       {
         "name": "send",
         "input": {
-          "title": "Deploy v2?",
-          "body": "Ship **v2** to production.",
-          "kind": "form",
-          "fields": [
-            {
-              "id": "approve",
-              "label": "Approve",
-              "type": "boolean",
-              "required": true
-            }
-          ],
-          "attachments": [
+          "title": "Report",
+          "body": "See the **notes**.",
+          "files": [
             {
               "id": "00000000-0000-4000-8000-000000000003",
               "name": "notes.txt",
@@ -378,23 +258,21 @@
               "type": "text/plain",
               "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
             }
-          ],
-          "expiresIn": 600
+          ]
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/messages",
-          "headers": {
-            "Idempotency-Key": "sealed-1"
-          },
+          "path": "/api/v1/panels",
           "body": {
             "id": "00000000-0000-4000-8000-000000000004",
-            "kind": "message",
+            "type": "message",
+            "files": ["00000000-0000-4000-8000-000000000003"],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000004",
+                "type": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -402,43 +280,27 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
+                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK0-MZD3KvGJYA0jkCKXTnbg"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
+                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W7BDzeE3cahEKZhFyfC2UGj"
                 }
               ],
               "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-              "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-            },
-            "digest": "H7CLrE3siP7VS4lnchvkigyz1aNxSadQZVj8AGYw3Gc",
-            "asks": true,
-            "attachments": [
-              {
-                "id": "00000000-0000-4000-8000-000000000003"
-              }
-            ],
-            "expiresIn": 600
+              "ct": "00bdOphrzDe9WJMkLDHgRILoeKWKO1uJyaiTdbauZmKlj86Vtn2-FxllXQs6QXYnKAWcvoXefHI-iJgW59a6R8SQkQdGFnvCRwGVDh6145LEjuaNBNdLqBuWyZOBGG6Qd02a1bIVH1hIrVq1n8AuY1954NDeI-NpAcm0ATl5stm7yQry5EFOjp2ijP9T4Y8keS7iU-2IIDGeKtuqRYnk_gd659CbKpvj2xvw4L3nNAYbU8bjU76JAX4GcG1YdQLcTANDim7uvQ8C8mTT7K-csdgDDKt_3y_yM9v4p1kH2B1PTLSZvSrzo1Q7",
+              "sig": "odYx1gv-tKHnepPBA8EckAWcvTKUG0CFEd1Mezy_QRkp4IeglB9iSrELAhJZkYRnzqA00aXr4cpeudbrDfijBg"
+            }
           }
         },
         "sealed": {
           "sealed": {
             "v": 1,
-            "title": "Deploy v2?",
-            "body": "Ship **v2** to production.",
-            "kind": "form",
-            "fields": [
-              {
-                "id": "approve",
-                "label": "Approve",
-                "type": "boolean",
-                "required": true
-              }
-            ],
-            "attachments": [
+            "title": "Report",
+            "body": "See the **notes**.",
+            "data": {},
+            "files": [
               {
                 "id": "00000000-0000-4000-8000-000000000003",
                 "name": "notes.txt",
@@ -452,31 +314,27 @@
         "response": {
           "status": 201,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [
-              {
-                "id": "00000000-0000-4000-8000-000000000003",
-                "name": "encrypted",
-                "type": "application/octet-stream",
-                "size": 28
-              }
-            ],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "pending",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000004",
-            "sealed": {
+            "type": "message",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000004",
+                "type": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -484,27 +342,57 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
+                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK0-MZD3KvGJYA0jkCKXTnbg"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
+                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W7BDzeE3cahEKZhFyfC2UGj"
                 }
               ],
               "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-              "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-            },
-            "expiresAt": "2030-01-01T00:10:00.000Z",
-            "threadId": "00000000-0000-4000-8000-000000000004",
-            "revision": 1
+              "ct": "00bdOphrzDe9WJMkLDHgRILoeKWKO1uJyaiTdbauZmKlj86Vtn2-FxllXQs6QXYnKAWcvoXefHI-iJgW59a6R8SQkQdGFnvCRwGVDh6145LEjuaNBNdLqBuWyZOBGG6Qd02a1bIVH1hIrVq1n8AuY1954NDeI-NpAcm0ATl5stm7yQry5EFOjp2ijP9T4Y8keS7iU-2IIDGeKtuqRYnk_gd659CbKpvj2xvw4L3nNAYbU8bjU76JAX4GcG1YdQLcTANDim7uvQ8C8mTT7K-csdgDDKt_3y_yM9v4p1kH2B1PTLSZvSrzo1Q7",
+              "sig": "odYx1gv-tKHnepPBA8EckAWcvTKUG0CFEd1Mezy_QRkp4IeglB9iSrELAhJZkYRnzqA00aXr4cpeudbrDfijBg"
+            }
           }
         },
         "result": {
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
+          "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
+          "id": "00000000-0000-4000-8000-000000000004",
+          "type": "message",
+          "e2ee": true,
+          "state": {
+            "title": "Report",
+            "body": "See the **notes**.",
+            "data": {},
+            "files": [
+              {
+                "id": "00000000-0000-4000-8000-000000000003",
+                "name": "notes.txt",
+                "size": 5,
+                "type": "text/plain",
+                "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "ask",
+        "input": {
           "title": "Deploy v2?",
-          "body": "Ship **v2** to production.",
-          "kind": "form",
           "fields": [
             {
               "id": "approve",
@@ -513,505 +401,401 @@
               "required": true
             }
           ],
-          "attachments": [
-            {
-              "id": "00000000-0000-4000-8000-000000000003",
-              "name": "notes.txt",
-              "size": 5,
-              "type": "text/plain",
-              "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
+          "deadline": "2030-01-01T00:10:00.000Z"
+        },
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/panels",
+          "body": {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "type": "request",
+            "status": "open",
+            "deadline": "2030-01-01T00:10:00.000Z",
+            "files": [],
+            "sealed": {
+              "v": 1,
+              "ctx": {
+                "t": "panel",
+                "id": "00000000-0000-4000-8000-000000000008",
+                "type": "request",
+                "account": "acct-contracts"
+              },
+              "from": "UTC9R7VS01CHnRZxyd6YWw",
+              "to": [
+                {
+                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
+                  "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
+                },
+                {
+                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
+                  "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
+                }
+              ],
+              "iv": "ybTEhOSVN-Tr0zw0",
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
+              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
             }
-          ],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "pending",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
-          "archived": false,
-          "id": "00000000-0000-4000-8000-000000000004",
+          }
+        },
+        "sealed": {
           "sealed": {
             "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000004",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
+            "title": "Deploy v2?",
+            "data": {},
+            "fields": [
               {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
+                "id": "approve",
+                "label": "Approve",
+                "type": "boolean",
+                "required": true
               }
-            ],
-            "iv": "eqLyMOUkyNDeTUYA",
-            "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-            "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-          },
-          "expiresAt": "2030-01-01T00:10:00.000Z",
-          "threadId": "00000000-0000-4000-8000-000000000004",
-          "revision": 1,
-          "e2ee": true
+            ]
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
+            "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
+            "id": "00000000-0000-4000-8000-000000000008",
+            "type": "request",
+            "state": {
+              "v": 1,
+              "ctx": {
+                "t": "panel",
+                "id": "00000000-0000-4000-8000-000000000008",
+                "type": "request",
+                "account": "acct-contracts"
+              },
+              "from": "UTC9R7VS01CHnRZxyd6YWw",
+              "to": [
+                {
+                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
+                  "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
+                },
+                {
+                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
+                  "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
+                }
+              ],
+              "iv": "ybTEhOSVN-Tr0zw0",
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
+              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+            },
+            "status": "open",
+            "deadline": "2030-01-01T00:10:00.000Z"
+          }
+        },
+        "result": {
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
+          "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
+          "id": "00000000-0000-4000-8000-000000000008",
+          "type": "request",
+          "status": "open",
+          "deadline": "2030-01-01T00:10:00.000Z",
+          "e2ee": true,
+          "state": {
+            "title": "Deploy v2?",
+            "data": {},
+            "fields": [
+              {
+                "id": "approve",
+                "label": "Approve",
+                "type": "boolean",
+                "required": true
+              }
+            ]
+          }
         }
       },
       {
         "name": "get",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000004"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000008"
         },
         "response": {
           "status": 200,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [
-              {
-                "id": "00000000-0000-4000-8000-000000000003",
-                "name": "encrypted",
-                "type": "application/octet-stream",
-                "size": 28
-              }
-            ],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "answered",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 1,
+            "lastSeq": 1,
+            "alert": 1,
+            "read": 0,
             "archived": false,
-            "id": "00000000-0000-4000-8000-000000000004",
-            "sealed": {
+            "muted": false,
+            "rev": 2,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
+            "id": "00000000-0000-4000-8000-000000000008",
+            "type": "request",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
-                "id": "00000000-0000-4000-8000-000000000004",
+                "t": "panel",
+                "id": "00000000-0000-4000-8000-000000000008",
+                "type": "request",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-                },
-                {
-                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-                }
-              ],
-              "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-              "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-            },
-            "expiresAt": "2030-01-01T00:10:00.000Z",
-            "threadId": "00000000-0000-4000-8000-000000000004",
-            "revision": 2,
-            "response": {
-              "values": {},
-              "secretFields": [],
-              "createdAt": "2030-01-01T00:00:00.000Z",
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "response",
-                  "message": "00000000-0000-4000-8000-000000000004",
-                  "request": "_CwPN3byBP7CRgsjqtH1fK11o7XXoSaGwi1E_MLdHe8",
-                  "account": "acct-contracts"
-                },
-                "from": "0LSgy8KOdQpuT0L1fgznKQ",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                    "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECS_Q0jes6rf7M_D9rE8slqm"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                    "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRIQjYa44LnqelDf2UKpWF4"
-                  }
-                ],
-                "iv": "ybTEhOSVN-Tr0zw0",
-                "ct": "zaiMUthc3yDhOPTojj_LaFTfPszn1iyQM_o4AlVtVDjzh-foKGXzMd77alb1OCBsww",
-                "sig": "azdhVgf4-w11ILctLSws33VFWcghA1UesW0fyVd72VrClzGEJQZDzNVcgs5GDAiJukVW1zSugMSGTho96oFNDw"
-              }
-            }
-          }
-        },
-        "result": {
-          "title": "Deploy v2?",
-          "body": "Ship **v2** to production.",
-          "kind": "form",
-          "fields": [
-            {
-              "id": "approve",
-              "label": "Approve",
-              "type": "boolean",
-              "required": true
-            }
-          ],
-          "attachments": [
-            {
-              "id": "00000000-0000-4000-8000-000000000003",
-              "name": "notes.txt",
-              "size": 5,
-              "type": "text/plain",
-              "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
-            }
-          ],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "answered",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
-          "archived": false,
-          "id": "00000000-0000-4000-8000-000000000004",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000004",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
-              {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-              }
-            ],
-            "iv": "eqLyMOUkyNDeTUYA",
-            "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-            "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-          },
-          "expiresAt": "2030-01-01T00:10:00.000Z",
-          "threadId": "00000000-0000-4000-8000-000000000004",
-          "revision": 2,
-          "response": {
-            "values": {
-              "approve": true
-            },
-            "secretFields": [],
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "sealed": {
-              "v": 1,
-              "ctx": {
-                "t": "response",
-                "message": "00000000-0000-4000-8000-000000000004",
-                "request": "_CwPN3byBP7CRgsjqtH1fK11o7XXoSaGwi1E_MLdHe8",
-                "account": "acct-contracts"
-              },
-              "from": "0LSgy8KOdQpuT0L1fgznKQ",
-              "to": [
-                {
-                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECS_Q0jes6rf7M_D9rE8slqm"
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRIQjYa44LnqelDf2UKpWF4"
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDhOPTojj_LaFTfPszn1iyQM_o4AlVtVDjzh-foKGXzMd77alb1OCBsww",
-              "sig": "azdhVgf4-w11ILctLSws33VFWcghA1UesW0fyVd72VrClzGEJQZDzNVcgs5GDAiJukVW1zSugMSGTho96oFNDw"
-            }
-          },
-          "e2ee": true
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
+              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+            },
+            "status": "answered",
+            "deadline": "2030-01-01T00:10:00.000Z"
+          }
+        },
+        "result": {
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 1,
+          "lastSeq": 1,
+          "alert": 1,
+          "read": 0,
+          "archived": false,
+          "muted": false,
+          "rev": 2,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
+          "id": "00000000-0000-4000-8000-000000000008",
+          "type": "request",
+          "status": "answered",
+          "deadline": "2030-01-01T00:10:00.000Z",
+          "e2ee": true,
+          "state": {
+            "title": "Deploy v2?",
+            "data": {},
+            "fields": [
+              {
+                "id": "approve",
+                "label": "Approve",
+                "type": "boolean",
+                "required": true
+              }
+            ]
+          }
         }
       },
       {
-        "name": "thread",
+        "name": "items",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000004/thread?after=0"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000008/items?after=0"
         },
         "response": {
           "status": 200,
           "body": {
-            "messages": [
+            "items": [
               {
-                "title": "Encrypted message",
-                "body": "",
-                "kind": "message",
-                "fields": [],
-                "attachments": [
-                  {
-                    "id": "00000000-0000-4000-8000-000000000003",
-                    "name": "encrypted",
-                    "type": "application/octet-stream",
-                    "size": 28
-                  }
-                ],
-                "sender": "Runner",
-                "senderId": "00000000-0000-4000-8000-000000000001",
-                "direction": "inbound",
-                "status": "answered",
-                "createdAt": "2030-01-01T00:00:00.000Z",
-                "read": false,
-                "archived": false,
-                "id": "00000000-0000-4000-8000-000000000004",
+                "panel": "00000000-0000-4000-8000-000000000008",
+                "seq": 1,
+                "id": "00000000-0000-4000-8000-000000000015",
+                "kind": "answer",
+                "sender": "h:acct-contracts",
+                "at": "2030-01-01T00:00:00.000Z",
                 "sealed": {
                   "v": 1,
                   "ctx": {
-                    "t": "message",
-                    "id": "00000000-0000-4000-8000-000000000004",
-                    "account": "acct-contracts"
-                  },
-                  "from": "UTC9R7VS01CHnRZxyd6YWw",
-                  "to": [
-                    {
-                      "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                      "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                      "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-                    },
-                    {
-                      "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                      "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                      "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-                    }
-                  ],
-                  "iv": "eqLyMOUkyNDeTUYA",
-                  "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-                  "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-                },
-                "expiresAt": "2030-01-01T00:10:00.000Z",
-                "threadId": "00000000-0000-4000-8000-000000000004",
-                "revision": 2,
-                "response": {
-                  "values": {},
-                  "secretFields": [],
-                  "createdAt": "2030-01-01T00:00:00.000Z",
-                  "sealed": {
-                    "v": 1,
-                    "ctx": {
-                      "t": "response",
-                      "message": "00000000-0000-4000-8000-000000000004",
-                      "request": "_CwPN3byBP7CRgsjqtH1fK11o7XXoSaGwi1E_MLdHe8",
-                      "account": "acct-contracts"
-                    },
-                    "from": "0LSgy8KOdQpuT0L1fgznKQ",
-                    "to": [
-                      {
-                        "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                        "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                        "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECS_Q0jes6rf7M_D9rE8slqm"
-                      },
-                      {
-                        "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                        "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                        "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRIQjYa44LnqelDf2UKpWF4"
-                      }
-                    ],
-                    "iv": "ybTEhOSVN-Tr0zw0",
-                    "ct": "zaiMUthc3yDhOPTojj_LaFTfPszn1iyQM_o4AlVtVDjzh-foKGXzMd77alb1OCBsww",
-                    "sig": "azdhVgf4-w11ILctLSws33VFWcghA1UesW0fyVd72VrClzGEJQZDzNVcgs5GDAiJukVW1zSugMSGTho96oFNDw"
-                  }
-                }
-              }
-            ]
-          }
-        },
-        "result": {
-          "messages": [
-            {
-              "title": "Deploy v2?",
-              "body": "Ship **v2** to production.",
-              "kind": "form",
-              "fields": [
-                {
-                  "id": "approve",
-                  "label": "Approve",
-                  "type": "boolean",
-                  "required": true
-                }
-              ],
-              "attachments": [
-                {
-                  "id": "00000000-0000-4000-8000-000000000003",
-                  "name": "notes.txt",
-                  "size": 5,
-                  "type": "text/plain",
-                  "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
-                }
-              ],
-              "sender": "Runner",
-              "senderId": "00000000-0000-4000-8000-000000000001",
-              "direction": "inbound",
-              "status": "answered",
-              "createdAt": "2030-01-01T00:00:00.000Z",
-              "read": false,
-              "archived": false,
-              "id": "00000000-0000-4000-8000-000000000004",
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "message",
-                  "id": "00000000-0000-4000-8000-000000000004",
-                  "account": "acct-contracts"
-                },
-                "from": "UTC9R7VS01CHnRZxyd6YWw",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                    "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                    "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-                  }
-                ],
-                "iv": "eqLyMOUkyNDeTUYA",
-                "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-                "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-              },
-              "expiresAt": "2030-01-01T00:10:00.000Z",
-              "threadId": "00000000-0000-4000-8000-000000000004",
-              "revision": 2,
-              "response": {
-                "values": {
-                  "approve": true
-                },
-                "secretFields": [],
-                "createdAt": "2030-01-01T00:00:00.000Z",
-                "sealed": {
-                  "v": 1,
-                  "ctx": {
-                    "t": "response",
-                    "message": "00000000-0000-4000-8000-000000000004",
-                    "request": "_CwPN3byBP7CRgsjqtH1fK11o7XXoSaGwi1E_MLdHe8",
+                    "t": "item",
+                    "panel": "00000000-0000-4000-8000-000000000008",
+                    "id": "00000000-0000-4000-8000-000000000015",
+                    "kind": "answer",
                     "account": "acct-contracts"
                   },
                   "from": "0LSgy8KOdQpuT0L1fgznKQ",
                   "to": [
                     {
                       "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                      "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                      "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECS_Q0jes6rf7M_D9rE8slqm"
+                      "enc": "0qPrZypTMP4Rh1TEZDT8U-W4V4n6OlCPnbgf38J4DCw",
+                      "key": "FT5JBiWyHIFEkz0xVzB3dao6tPl4TZmw8ro051u7pALjjEQ1UFYDbjFw4I12wUjO"
                     },
                     {
                       "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                      "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                      "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRIQjYa44LnqelDf2UKpWF4"
+                      "enc": "9jl2WsSxQwMb4yd-TBMfhTkcaP7BS7_vn7_rErW04Qk",
+                      "key": "_S07dMlV-QCkJ_RJY9mSgFAflcSZVje-AGDUO33GWdzm06CV375g-wAG-WtOwi5t"
                     }
                   ],
-                  "iv": "ybTEhOSVN-Tr0zw0",
-                  "ct": "zaiMUthc3yDhOPTojj_LaFTfPszn1iyQM_o4AlVtVDjzh-foKGXzMd77alb1OCBsww",
-                  "sig": "azdhVgf4-w11ILctLSws33VFWcghA1UesW0fyVd72VrClzGEJQZDzNVcgs5GDAiJukVW1zSugMSGTho96oFNDw"
+                  "iv": "Qv1i-lQjp-uCf6wD",
+                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdXNtiWx33wTtqO-95sbYwnmbA",
+                  "sig": "L3lJLbzK77iWgQV660UlkQI5ooBAycHreoBLa6XDD9Or4WjgXLJE71MK0z1m2cdEgjWJUwtSSJK8A0yAs5JXDw"
                 }
               },
-              "e2ee": true
+              {
+                "panel": "00000000-0000-4000-8000-000000000008",
+                "seq": 2,
+                "id": "00000000-0000-4000-8000-000000000016",
+                "kind": "answer",
+                "sender": "a:00000000-0000-4000-8000-000000000001",
+                "at": "2030-01-01T00:00:00.000Z",
+                "sealed": {
+                  "v": 1,
+                  "ctx": {
+                    "t": "item",
+                    "panel": "00000000-0000-4000-8000-000000000008",
+                    "id": "00000000-0000-4000-8000-000000000016",
+                    "kind": "answer",
+                    "account": "acct-contracts"
+                  },
+                  "from": "UTC9R7VS01CHnRZxyd6YWw",
+                  "to": [
+                    {
+                      "kid": "b0WZUizlkAQ5rXAcb4lXdA",
+                      "enc": "DyIaMZz9Tqd6vpoeNRhChlFJTffnWKL4I5Y5BI4bLCk",
+                      "key": "U7VJixSVAEtEAHlAyY-q3FCk0pwmG20gGDdoZwLmnWlAlshpKbf6VQfwqYhlCx4R"
+                    },
+                    {
+                      "kid": "UTC9R7VS01CHnRZxyd6YWw",
+                      "enc": "5vbHBlmOm-hkmFxNULx43OITrEVdwBFU0XS-vCCLVwQ",
+                      "key": "mDjGU8gaUNVqvZaG3oBB2PGSgza1mW9vKsZMmUe6vADxThssXQUYLMm6bVkdC42-"
+                    }
+                  ],
+                  "iv": "01hgt2CgTsPzXHE9",
+                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDXWsvDWqtjhoy6J8_Tc4mb5vA",
+                  "sig": "aTyIaVJYuJLzxQLMqSU9li2GXskzVH_h-1lE5U4aRFG_4JoIh6AysvJB4Ecl84YAJAgYwykQbu3DbgwBncMcDg"
+                }
+              }
+            ]
+          }
+        },
+        "result": [
+          {
+            "panel": "00000000-0000-4000-8000-000000000008",
+            "seq": 1,
+            "id": "00000000-0000-4000-8000-000000000015",
+            "kind": "answer",
+            "sender": "h:acct-contracts",
+            "at": "2030-01-01T00:00:00.000Z",
+            "e2ee": true,
+            "payload": {
+              "type": "submit",
+              "value": {
+                "approve": true
+              }
             }
-          ]
-        }
+          },
+          {
+            "panel": "00000000-0000-4000-8000-000000000008",
+            "seq": 2,
+            "id": "00000000-0000-4000-8000-000000000016",
+            "kind": "answer",
+            "sender": "a:00000000-0000-4000-8000-000000000001",
+            "at": "2030-01-01T00:00:00.000Z",
+            "e2ee": true,
+            "unverified": true
+          }
+        ]
       },
       {
         "name": "get-tampered",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000005"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000005"
         },
         "response": {
           "status": 200,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "pending",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000005",
-            "sealed": {
+            "type": "message",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000005",
+                "type": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "0qPrZypTMP4Rh1TEZDT8U-W4V4n6OlCPnbgf38J4DCw",
-                  "key": "FT5JBiWyHIFEkz0xVzB3dao6tPl4TZmw8ro051u7pAJw030ohlzcj8nBSCCjpIy3"
+                  "enc": "ljukFCaQwZEnHRuWmaE2PX30JZlMB6Nby3SZvtmv6SY",
+                  "key": "DNHOz75Zp060ScuOOPqskNSgu_0DVr45kUMVvVlDw8Ud21B8-VXfCZl2YpvOPWG-"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "9jl2WsSxQwMb4yd-TBMfhTkcaP7BS7_vn7_rErW04Qk",
-                  "key": "_S07dMlV-QCkJ_RJY9mSgFAflcSZVje-AGDUO33GWdyiEjWXwc6b0js4lKgkYHgS"
+                  "enc": "ymWZCwG2AYwQa7Wu9FMyewyfXu47k5YIUfv95RJxm2A",
+                  "key": "IL-TWykJ3wwjOyjow8JRh9YB2bwPzwRhM1MlACgHcWLEANChJJ-wa1XUGYJ2Jjwh"
                 }
               ],
-              "iv": "Qv1i-lQjp-uCf6wD",
-              "ct": "yjHUMvOD1hQjoUpkk30-GRwA4uaP-fVHrsLbkWgJkpU2z0ocG8iHfKqFKSfS3oKQ4ADuyFcVU_9CKhgO8aaZMBhYG_BMH0N7PjxViNYIUHc6jlUC1yNzifHt0QG6Sv_FhMMui1LowQ2-o514ph4yavSMW3NjATh9tXXuUiwG0TyZGfGTdjJk8toHTaJhP12H9Hct3APWbdVpFO91s4zUXHbaQxcNOHZ_u8kJk14",
-              "sig": "w-RX7esPhj9O33C-hZ-1O8c-tiUo2BlFtABQ0Qh0XGzQcDPFgFUCSVXPmxqe46jLPzlEX9EZbIMULVMZAMxpAg"
+              "iv": "_BNgrVG44y8kXciS",
+              "ct": "Dhd55729JzcjZnNbjDWUCjddReq0VBAPuBXxsEB19LYL9EuBQbz_4qMByuTIpg9dOpW2iPRXlNHRXhRF5BP6bhVwK5D-ion7FHlrwRyNA6aoOrNZuDEcOUbNppxwoJSbOgj3Z4gXQ_PR5wLjfS17YeIC9BjxLJGujQFUMxl-gS35oUqtD3kfEBsmTTxSnw9n18y0G-WIfd1VJt421HTfrqtwc47BD4B1-okaIs6h7C-VqoipLQNxhTr4kZZQyNyhI_D2H-UgzAgFeMm7Ds6gfZmURvHuNo4SOOgU9SEgFjF5zlPCkb67R9Xm",
+              "sig": "8E6MReI1HaQr7YGlU7cylYA4CpVnZvSVbIiv1uR4iXPU0HIR9awDGeH3kQmW4q9Bzehq9YLOu-CbotRmf8L3Cg"
             }
           }
         },
         "result": {
-          "title": "Encrypted message",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "pending",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
           "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000005",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000005",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
-              {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "0qPrZypTMP4Rh1TEZDT8U-W4V4n6OlCPnbgf38J4DCw",
-                "key": "FT5JBiWyHIFEkz0xVzB3dao6tPl4TZmw8ro051u7pAJw030ohlzcj8nBSCCjpIy3"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "9jl2WsSxQwMb4yd-TBMfhTkcaP7BS7_vn7_rErW04Qk",
-                "key": "_S07dMlV-QCkJ_RJY9mSgFAflcSZVje-AGDUO33GWdyiEjWXwc6b0js4lKgkYHgS"
-              }
-            ],
-            "iv": "Qv1i-lQjp-uCf6wD",
-            "ct": "yjHUMvOD1hQjoUpkk30-GRwA4uaP-fVHrsLbkWgJkpU2z0ocG8iHfKqFKSfS3oKQ4ADuyFcVU_9CKhgO8aaZMBhYG_BMH0N7PjxViNYIUHc6jlUC1yNzifHt0QG6Sv_FhMMui1LowQ2-o514ph4yavSMW3NjATh9tXXuUiwG0TyZGfGTdjJk8toHTaJhP12H9Hct3APWbdVpFO91s4zUXHbaQxcNOHZ_u8kJk14",
-            "sig": "w-RX7esPhj9O33C-hZ-1O8c-tiUo2BlFtABQ0Qh0XGzQcDPFgFUCSVXPmxqe46jLPzlEX9EZbIMULVMZAMxpAg"
-          },
+          "type": "message",
           "e2ee": true,
           "unverified": true
         }
@@ -1020,88 +804,69 @@
         "name": "get-locked",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000006"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000006"
         },
         "response": {
           "status": 200,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Mailer",
-            "senderId": "00000000-0000-4000-8000-000000000002",
-            "direction": "inbound",
-            "status": "pending",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000002",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000006",
-            "sealed": {
+            "type": "message",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000006",
+                "type": "message",
                 "account": "acct-contracts"
               },
               "from": "AsGD3qA34ObS8dKuSKNAZw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "DyIaMZz9Tqd6vpoeNRhChlFJTffnWKL4I5Y5BI4bLCk",
-                  "key": "U7VJixSVAEtEAHlAyY-q3FCk0pwmG20gGDdoZwLmnWmooE2Wy9x9OYpCKyPXF0PQ"
+                  "enc": "dKwhTyFYCV5ZYXye1YABvcCTaj6U08MqNOVBPvCwqAA",
+                  "key": "ZyFCpKA8GD0APPZq_HybxkY54hJz6j2TOE6230djuBl3KcCt_tjSWhfVCnXPFHPd"
                 },
                 {
                   "kid": "AsGD3qA34ObS8dKuSKNAZw",
-                  "enc": "5vbHBlmOm-hkmFxNULx43OITrEVdwBFU0XS-vCCLVwQ",
-                  "key": "7WrkYyavQLaIjcLm3Rp_Q3WE9K5nEDLYOQ1VJjF2E_waU9nxf4LiQXKYPC-msjBq"
+                  "enc": "uPhxIdFpoDdIZyiGTlkcjEe_DZgQiV65znA-GtMJmk0",
+                  "key": "rcUoMhfqZYh_XEruO1seDSfiBpsQMvz6GFXSiM4feYJ7URaNZy0I_ONWMrRlOecM"
                 }
               ],
-              "iv": "01hgt2CgTsPzXHE9",
-              "ct": "EctJ1vAAOr_ZlYCTL3Jr_5FfJR0muKFs1RjUvAVAB_O0jUpnv5PfbBDqhwnAH2KLd7ojEBLfabyTUCCxGUNI66wpE3NZ4UhNyR72qgU0KbtsBQC8gQkR9EqWBnjSqJnEIi5WcLBqb2UkB8WOoOkbyvBCdae2xutus1_bHjGlXAf5SrCAFGUIMMGsxBe-Vi-HZrhbSs8dokRRPLiocSHFu0z5TxCfTY0ec5N-Tw0",
-              "sig": "MWk7p3rR1SbxLXvE87zE1d2bjfMWtVsZROp__OCDj50eA3-u4zUok9o6bLLxulCHeEkhMnvtAjMHpD_4MEpJBQ"
+              "iv": "uQzqFKm3yiWYIdkf",
+              "ct": "EO65GgLvbnT6tIspM0a4s1dlzDWXyCn1uMbVToVPxwjpmh9msOWBoUTqGN1V0HIcpouht3NxIq7reXxgZl2cZ7Qnxcvi8IPvw1gwTzMsn2yquwt0DnXqkddp0DJUG3u3bwG40sX8icCutuJOhrNKYX-PofQ3QvSBzmKF5u3PhPwowmQl-c3CQ9CvdTH3KLVR93-Rb4T4AL4x-FAK6d0LrCYS5Vn21mWNNF5RxXC9ALRMk3YBxh4pZjqepbTrhUcDqXnuUpT-FHCeXIrJH6wqZhmmzyt2lAXIqwSQKBT7zcDpqEuoksXFI56E",
+              "sig": "wFxKE1kkcgxsREzAOM3uMcw05l-lDHdG5zFTeKQIiRH4BhMJBw1RoTwx7IJcpf9H4RzvX0s6mMTftvzyyHezDQ"
             }
           }
         },
         "result": {
-          "title": "Encrypted message",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [],
-          "sender": "Mailer",
-          "senderId": "00000000-0000-4000-8000-000000000002",
-          "direction": "inbound",
-          "status": "pending",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
+          "owner": "a:00000000-0000-4000-8000-000000000002",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
           "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000006",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000006",
-              "account": "acct-contracts"
-            },
-            "from": "AsGD3qA34ObS8dKuSKNAZw",
-            "to": [
-              {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "DyIaMZz9Tqd6vpoeNRhChlFJTffnWKL4I5Y5BI4bLCk",
-                "key": "U7VJixSVAEtEAHlAyY-q3FCk0pwmG20gGDdoZwLmnWmooE2Wy9x9OYpCKyPXF0PQ"
-              },
-              {
-                "kid": "AsGD3qA34ObS8dKuSKNAZw",
-                "enc": "5vbHBlmOm-hkmFxNULx43OITrEVdwBFU0XS-vCCLVwQ",
-                "key": "7WrkYyavQLaIjcLm3Rp_Q3WE9K5nEDLYOQ1VJjF2E_waU9nxf4LiQXKYPC-msjBq"
-              }
-            ],
-            "iv": "01hgt2CgTsPzXHE9",
-            "ct": "EctJ1vAAOr_ZlYCTL3Jr_5FfJR0muKFs1RjUvAVAB_O0jUpnv5PfbBDqhwnAH2KLd7ojEBLfabyTUCCxGUNI66wpE3NZ4UhNyR72qgU0KbtsBQC8gQkR9EqWBnjSqJnEIi5WcLBqb2UkB8WOoOkbyvBCdae2xutus1_bHjGlXAf5SrCAFGUIMMGsxBe-Vi-HZrhbSs8dokRRPLiocSHFu0z5TxCfTY0ec5N-Tw0",
-            "sig": "MWk7p3rR1SbxLXvE87zE1d2bjfMWtVsZROp__OCDj50eA3-u4zUok9o6bLLxulCHeEkhMnvtAjMHpD_4MEpJBQ"
-          },
+          "type": "message",
           "e2ee": true,
           "locked": true
         }
@@ -1110,252 +875,119 @@
         "name": "get-replayed",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000012"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000012"
         },
         "response": {
           "status": 200,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "pending",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000012",
-            "sealed": {
+            "type": "request",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
-                "id": "00000000-0000-4000-8000-000000000004",
+                "t": "panel",
+                "id": "00000000-0000-4000-8000-000000000008",
+                "type": "request",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
+                  "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
+                  "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
                 }
               ],
-              "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-              "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-            }
+              "iv": "ybTEhOSVN-Tr0zw0",
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
+              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+            },
+            "status": "open",
+            "deadline": "2030-01-01T00:10:00.000Z"
           }
         },
         "result": {
-          "title": "Encrypted message",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "pending",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
           "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000012",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000004",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
-              {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-              }
-            ],
-            "iv": "eqLyMOUkyNDeTUYA",
-            "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-            "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-          },
+          "type": "request",
+          "status": "open",
+          "deadline": "2030-01-01T00:10:00.000Z",
           "e2ee": true,
           "unverified": true
         }
       },
       {
-        "name": "get-unsealed-answer",
+        "name": "get-unsealed",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000004"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000013"
         },
         "response": {
           "status": 200,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [
-              {
-                "id": "00000000-0000-4000-8000-000000000003",
-                "name": "encrypted",
-                "type": "application/octet-stream",
-                "size": 28
-              }
-            ],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "answered",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
-            "id": "00000000-0000-4000-8000-000000000004",
-            "sealed": {
-              "v": 1,
-              "ctx": {
-                "t": "message",
-                "id": "00000000-0000-4000-8000-000000000004",
-                "account": "acct-contracts"
-              },
-              "from": "UTC9R7VS01CHnRZxyd6YWw",
-              "to": [
-                {
-                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-                },
-                {
-                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-                }
-              ],
-              "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-              "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-            },
-            "expiresAt": "2030-01-01T00:10:00.000Z",
-            "threadId": "00000000-0000-4000-8000-000000000004",
-            "revision": 2,
-            "response": {
-              "values": {
-                "approve": false
-              },
-              "secretFields": [],
-              "createdAt": "2030-01-01T00:00:00.000Z"
-            }
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
+            "id": "00000000-0000-4000-8000-000000000013",
+            "type": "message"
           }
         },
         "result": {
-          "title": "Encrypted message",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [
-            {
-              "id": "00000000-0000-4000-8000-000000000003",
-              "name": "encrypted",
-              "type": "application/octet-stream",
-              "size": 28
-            }
-          ],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "answered",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
           "archived": false,
-          "id": "00000000-0000-4000-8000-000000000004",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000004",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
-              {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK2I5tbmL2etPOnF1SeTW3lW"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W5UVBRRtyZEuxGZSZKWrx4T"
-              }
-            ],
-            "iv": "eqLyMOUkyNDeTUYA",
-            "ct": "00bdOphrzDe9WJMkLDHgRJToeKaXNlnT2fXePe3uMySPyJGXkX2yRxNlGRJ8Di8tdkSe4tXVeXM83ssC9NS6DY-XnRoADhqbAweDQQa78cSd27rZR8Vcw1CEkNqXEnzBKgXYivRdDURa8Qvnypw8aU0LsoyOIvRhRsesVy5mo57yxRzl_w8HzYDp2rgDvst9Mij-R6qQbmGfKt6DRtvp6xp1ppTUJJDuigPowvOiGisJAIWgAM__SBhANBAgDl_ZA1pH4i-3_QhD8Aewrsb40p95DeoGtj6tQoT54spBmLsUzhtyi399CyRqA5I-SSp8btyHMhxq1sxxczDV03AelTmdxXhTiIvNuAPfgEjAqXkY7GsYUL8Dr2GpeeLbhLy8Hmgyjc3DbJeNbMC16NRgXPa-URDW5ZZV-bfEQOCioadA87z1k4yORHrAcb-ORy0",
-            "sig": "wXYZWOaz3Qu8Fk4Eys5hrLyg93b0_24YJSMostp7NrhzbQg7KKaDMSzeuCUQi20s_yrF10-cxFy7QY4jG4gjDQ"
-          },
-          "expiresAt": "2030-01-01T00:10:00.000Z",
-          "threadId": "00000000-0000-4000-8000-000000000004",
-          "revision": 2,
-          "response": {
-            "values": {},
-            "secretFields": [],
-            "createdAt": "2030-01-01T00:00:00.000Z"
-          },
-          "e2ee": true,
-          "unverified": true
-        }
-      },
-      {
-        "name": "get-unsealed-from-keyed",
-        "request": {
-          "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000013"
-        },
-        "response": {
-          "status": 200,
-          "body": {
-            "title": "Hi",
-            "body": "There",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "delivered",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
-            "archived": false,
-            "id": "00000000-0000-4000-8000-000000000013"
-          }
-        },
-        "result": {
-          "title": "Encrypted message",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "delivered",
+          "muted": false,
+          "rev": 1,
           "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
-          "archived": false,
+          "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000013",
+          "type": "message",
           "e2ee": true,
           "unverified": true
         }
@@ -1364,7 +996,6 @@
         "name": "send-secret-form",
         "input": {
           "title": "Token needed",
-          "kind": "form",
           "fields": [
             {
               "id": "secret",
@@ -1376,47 +1007,44 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/messages",
-          "headers": {
-            "Idempotency-Key": "sealed-2"
-          },
+          "path": "/api/v1/panels",
           "body": {
             "id": "00000000-0000-4000-8000-000000000007",
-            "kind": "message",
+            "type": "request",
+            "status": "open",
+            "files": [],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000007",
+                "type": "request",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "ljukFCaQwZEnHRuWmaE2PX30JZlMB6Nby3SZvtmv6SY",
-                  "key": "DNHOz75Zp060ScuOOPqskNSgu_0DVr45kUMVvVlDw8XhisIgSYDWGx5N61Ba0IJG"
+                  "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
+                  "key": "_j04fKFI-3xNpDYdlwtFyWqHTnabRLdmtwGaiuWoqjfCqsLA1vOrKcpyNgNQX3pI"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "ymWZCwG2AYwQa7Wu9FMyewyfXu47k5YIUfv95RJxm2A",
-                  "key": "IL-TWykJ3wwjOyjow8JRh9YB2bwPzwRhM1MlACgHcWIa0HxUprR5UhHGK4lWdTpp"
+                  "enc": "Td1PFJeMJYBpQU1UihkuOKHmrzbAd87EZ81bubMhpUg",
+                  "key": "APE5uO8IfCQ3x77y1kDncjzbgcLmCdZQZWqx_Jp_9iOwhBzPdjG_5h5geXkkk_-7"
                 }
               ],
-              "iv": "_BNgrVG44y8kXciS",
-              "ct": "Dxd55729JzcjZnNbjDWUCjFXXuCoAFxG_xP7sBt77P8x_0qDD_b8rftGhqeepRUSfN_nhuxojofZGAwEu0y9aw55OsHwkr7hVHVjwRyNZ_nzb-1LpCNFcAaYtItm48HIZVWzdZQYAaaQoluhKHlpa6ZDo1GuH9zhikwKaFUr12qmrV-hDzpQWgUqWS0DhwAQqMXF2Epm8wNG3npcUAEy2z_b",
-              "sig": "m6R1Q2X9oduFJek_KZV-AXBt5qVIZLItr2eb4FSp37lg-QNWp8rlGv_IjjvgS6Jxy7Ip_v_B7xfiwlA3zxG_Bg"
-            },
-            "digest": "o4PsdMT0pU_AmqRTLs2rbHkTBkKceehBzBmTWOAPJeA",
-            "asks": true,
-            "attachments": []
+              "iv": "LGVfyGM5p2oa8vFG",
+              "ct": "0N0L6aOYBhOr8byH9BMCDNj6P8eyzAzylpQuoMuTieNjR7BkHwcPiX2h4_DiPqnuoTj9iGuR3UQD4yWpm-Yx9SUyULN3S8BTrFSQblChS53C5Wve5OZGDZ-MdOZpIPZonRSWGNgAJIyTh4xqiEKvSUnWjzmGgF1NKK0adYSIpIrE6Lw",
+              "sig": "t0csmmkge41ptV0vIT6p2kMtwdmdKy7tUD5dqnBQBMKpFuVEbikJD7QyPlLE7bdioGCoRMkMdEhdrOIgmakCCw"
+            }
           }
         },
         "sealed": {
           "sealed": {
             "v": 1,
             "title": "Token needed",
-            "kind": "form",
+            "data": {},
             "fields": [
               {
                 "id": "secret",
@@ -1424,110 +1052,92 @@
                 "type": "secret",
                 "required": true
               }
-            ],
-            "body": "",
-            "attachments": []
+            ]
           }
         },
         "response": {
           "status": 201,
           "body": {
-            "title": "Encrypted message",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "pending",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000007",
-            "sealed": {
+            "type": "request",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000007",
+                "type": "request",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "ljukFCaQwZEnHRuWmaE2PX30JZlMB6Nby3SZvtmv6SY",
-                  "key": "DNHOz75Zp060ScuOOPqskNSgu_0DVr45kUMVvVlDw8XhisIgSYDWGx5N61Ba0IJG"
+                  "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
+                  "key": "_j04fKFI-3xNpDYdlwtFyWqHTnabRLdmtwGaiuWoqjfCqsLA1vOrKcpyNgNQX3pI"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "ymWZCwG2AYwQa7Wu9FMyewyfXu47k5YIUfv95RJxm2A",
-                  "key": "IL-TWykJ3wwjOyjow8JRh9YB2bwPzwRhM1MlACgHcWIa0HxUprR5UhHGK4lWdTpp"
+                  "enc": "Td1PFJeMJYBpQU1UihkuOKHmrzbAd87EZ81bubMhpUg",
+                  "key": "APE5uO8IfCQ3x77y1kDncjzbgcLmCdZQZWqx_Jp_9iOwhBzPdjG_5h5geXkkk_-7"
                 }
               ],
-              "iv": "_BNgrVG44y8kXciS",
-              "ct": "Dxd55729JzcjZnNbjDWUCjFXXuCoAFxG_xP7sBt77P8x_0qDD_b8rftGhqeepRUSfN_nhuxojofZGAwEu0y9aw55OsHwkr7hVHVjwRyNZ_nzb-1LpCNFcAaYtItm48HIZVWzdZQYAaaQoluhKHlpa6ZDo1GuH9zhikwKaFUr12qmrV-hDzpQWgUqWS0DhwAQqMXF2Epm8wNG3npcUAEy2z_b",
-              "sig": "m6R1Q2X9oduFJek_KZV-AXBt5qVIZLItr2eb4FSp37lg-QNWp8rlGv_IjjvgS6Jxy7Ip_v_B7xfiwlA3zxG_Bg"
+              "iv": "LGVfyGM5p2oa8vFG",
+              "ct": "0N0L6aOYBhOr8byH9BMCDNj6P8eyzAzylpQuoMuTieNjR7BkHwcPiX2h4_DiPqnuoTj9iGuR3UQD4yWpm-Yx9SUyULN3S8BTrFSQblChS53C5Wve5OZGDZ-MdOZpIPZonRSWGNgAJIyTh4xqiEKvSUnWjzmGgF1NKK0adYSIpIrE6Lw",
+              "sig": "t0csmmkge41ptV0vIT6p2kMtwdmdKy7tUD5dqnBQBMKpFuVEbikJD7QyPlLE7bdioGCoRMkMdEhdrOIgmakCCw"
             },
-            "threadId": "00000000-0000-4000-8000-000000000007",
-            "revision": 3
+            "status": "open"
           }
         },
         "result": {
-          "title": "Token needed",
-          "body": "",
-          "kind": "form",
-          "fields": [
-            {
-              "id": "secret",
-              "label": "Token",
-              "type": "secret",
-              "required": true
-            }
-          ],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "pending",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
           "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000007",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000007",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
+          "type": "request",
+          "status": "open",
+          "e2ee": true,
+          "state": {
+            "title": "Token needed",
+            "data": {},
+            "fields": [
               {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "ljukFCaQwZEnHRuWmaE2PX30JZlMB6Nby3SZvtmv6SY",
-                "key": "DNHOz75Zp060ScuOOPqskNSgu_0DVr45kUMVvVlDw8XhisIgSYDWGx5N61Ba0IJG"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "ymWZCwG2AYwQa7Wu9FMyewyfXu47k5YIUfv95RJxm2A",
-                "key": "IL-TWykJ3wwjOyjow8JRh9YB2bwPzwRhM1MlACgHcWIa0HxUprR5UhHGK4lWdTpp"
+                "id": "secret",
+                "label": "Token",
+                "type": "secret",
+                "required": true
               }
-            ],
-            "iv": "_BNgrVG44y8kXciS",
-            "ct": "Dxd55729JzcjZnNbjDWUCjFXXuCoAFxG_xP7sBt77P8x_0qDD_b8rftGhqeepRUSfN_nhuxojofZGAwEu0y9aw55OsHwkr7hVHVjwRyNZ_nzb-1LpCNFcAaYtItm48HIZVWzdZQYAaaQoluhKHlpa6ZDo1GuH9zhikwKaFUr12qmrV-hDzpQWgUqWS0DhwAQqMXF2Epm8wNG3npcUAEy2z_b",
-            "sig": "m6R1Q2X9oduFJek_KZV-AXBt5qVIZLItr2eb4FSp37lg-QNWp8rlGv_IjjvgS6Jxy7Ip_v_B7xfiwlA3zxG_Bg"
-          },
-          "threadId": "00000000-0000-4000-8000-000000000007",
-          "revision": 3,
-          "e2ee": true
+            ]
+          }
         }
       },
       {
         "name": "collect-secrets",
         "request": {
           "method": "POST",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000007/secrets",
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000007/secrets",
           "body": {}
         },
         "response": {
@@ -1545,13 +1155,13 @@
               "to": [
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "dKwhTyFYCV5ZYXye1YABvcCTaj6U08MqNOVBPvCwqAA",
-                  "key": "KjrUsMPA_dhHcbXq4hNKWJddu29zz3JowBceUMPf-96S5xsh30X0ge4xbfELtmRG"
+                  "enc": "D9dCKUqi5Vfy5OdGHhVHrRDjY-e1c1GuYxfetNp5f2I",
+                  "key": "KO_t-GFTWFQMd_0qnSvFn8TYphQ_362kyZR1q0TnfUdXZCneoEyDnEq7zkPjHPbO"
                 }
               ],
-              "iv": "uQzqFKm3yiWYIdkf",
-              "ct": "EO65GgLvbnT4vJMwM0a4s3Flzy7I02W144nORZcIkwjH62ZVvXwy-8DSkK51omnNzg",
-              "sig": "4oTAHQl_YOFR3RoanwY0cfbPKITjH1HqcyEKSStsYUsNKxYV-UKXkPVNReFSNc1cf2tP5akputM-5TITzPMUAw"
+              "iv": "-i3tgyddW3Fj_T_d",
+              "ct": "N-nYl89etWv_2jHQQeVTEHsXjUuhsyIz6JMYLaGCUyXPFNX321jQOWZqojb9q9-XwQ",
+              "sig": "EtYw57Wh7hkzHmhilDwhRJ0v9ruv7CXd7YstaK41iAwtG7J1m8t-lD_kBsBU6lz-UGFEgzrl-2Es-rR3OvIjDg"
             }
           }
         },
@@ -1560,784 +1170,186 @@
         }
       },
       {
-        "name": "claim-task",
-        "request": {
-          "method": "POST",
-          "path": "/api/v1/tasks/00000000-0000-4000-8000-000000000008/claim",
-          "body": {
-            "runnerId": "runner-1",
-            "heartbeat": true
-          }
-        },
-        "response": {
-          "status": 200,
-          "body": {
-            "task": {
-              "title": "Run",
-              "body": "",
-              "kind": "message",
-              "fields": [],
-              "attachments": [],
-              "sender": "Runner",
-              "senderId": "00000000-0000-4000-8000-000000000001",
-              "direction": "outbound",
-              "status": "running",
-              "createdAt": "2030-01-01T00:00:00.000Z",
-              "read": false,
-              "archived": false,
-              "id": "00000000-0000-4000-8000-000000000008",
-              "recipientId": "00000000-0000-4000-8000-000000000001",
-              "destinationId": "00000000-0000-4000-8000-000000000009",
-              "typeId": "run",
-              "runId": "00000000-0000-4000-8000-000000000008",
-              "threadId": "00000000-0000-4000-8000-000000000008",
-              "input": {
-                "destinationId": "00000000-0000-4000-8000-000000000009",
-                "typeId": "run",
-                "values": {},
-                "sealed": {
-                  "v": 1,
-                  "ctx": {
-                    "t": "task",
-                    "id": "00000000-0000-4000-8000-000000000008",
-                    "destination": "00000000-0000-4000-8000-000000000009",
-                    "type": "run",
-                    "account": "acct-contracts"
-                  },
-                  "from": "0LSgy8KOdQpuT0L1fgznKQ",
-                  "to": [
-                    {
-                      "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                      "enc": "Ws7k_FeUEsfKa8ChXUciyPam2EqCLdv7hdiGEyCS_T4",
-                      "key": "b1SLAiliyB3cgVrVhHOEwx08aF9lZhzDpcVJBktygLPwVa8LEwjGioRIPlmhsX6C"
-                    },
-                    {
-                      "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                      "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                      "key": "m4zalTT7dCu9M03IuieFg7aintqhHYD5_EwSVEXsg3bWVykmmNiYXDTnGcpo1YHI"
-                    }
-                  ],
-                  "iv": "HlnkdT5KprwkQSX2",
-                  "ct": "wkccMG1r-zVvPdpjosBlJvqKkeVpfj91G--ZK5gth-JgENFk_BfXD2OY184Gc_5JaGU_epEMVcaKkqukh1__9w3m",
-                  "sig": "bk23A-kDOj5fIsVbj8B89-E8Jr2o2rx28kHQZVxZ3p4FJ2a2WEYSdPD9saA28jucVnjmpShWbrfGf5Wr7uvhCw"
-                }
-              },
-              "response": {
-                "values": {},
-                "secretFields": [],
-                "createdAt": "2030-01-01T00:00:00.000Z"
-              },
-              "execution": {
-                "attempt": 1
-              }
-            },
-            "lease": "lease-1",
-            "leaseExpiresAt": "2030-01-01T00:00:00.000Z"
-          }
-        },
-        "result": {
-          "task": {
-            "title": "Run",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "outbound",
-            "status": "running",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
-            "archived": false,
-            "id": "00000000-0000-4000-8000-000000000008",
-            "recipientId": "00000000-0000-4000-8000-000000000001",
-            "destinationId": "00000000-0000-4000-8000-000000000009",
-            "typeId": "run",
-            "runId": "00000000-0000-4000-8000-000000000008",
-            "threadId": "00000000-0000-4000-8000-000000000008",
-            "input": {
-              "destinationId": "00000000-0000-4000-8000-000000000009",
-              "typeId": "run",
-              "values": {
-                "prompt": "Summarize the report"
-              },
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "task",
-                  "id": "00000000-0000-4000-8000-000000000008",
-                  "destination": "00000000-0000-4000-8000-000000000009",
-                  "type": "run",
-                  "account": "acct-contracts"
-                },
-                "from": "0LSgy8KOdQpuT0L1fgznKQ",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "Ws7k_FeUEsfKa8ChXUciyPam2EqCLdv7hdiGEyCS_T4",
-                    "key": "b1SLAiliyB3cgVrVhHOEwx08aF9lZhzDpcVJBktygLPwVa8LEwjGioRIPlmhsX6C"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                    "key": "m4zalTT7dCu9M03IuieFg7aintqhHYD5_EwSVEXsg3bWVykmmNiYXDTnGcpo1YHI"
-                  }
-                ],
-                "iv": "HlnkdT5KprwkQSX2",
-                "ct": "wkccMG1r-zVvPdpjosBlJvqKkeVpfj91G--ZK5gth-JgENFk_BfXD2OY184Gc_5JaGU_epEMVcaKkqukh1__9w3m",
-                "sig": "bk23A-kDOj5fIsVbj8B89-E8Jr2o2rx28kHQZVxZ3p4FJ2a2WEYSdPD9saA28jucVnjmpShWbrfGf5Wr7uvhCw"
-              }
-            },
-            "response": {
-              "values": {
-                "prompt": "Summarize the report"
-              },
-              "secretFields": [],
-              "createdAt": "2030-01-01T00:00:00.000Z"
-            },
-            "execution": {
-              "attempt": 1
-            },
-            "e2ee": true
-          },
-          "lease": "lease-1",
-          "leaseExpiresAt": "2030-01-01T00:00:00.000Z"
-        }
-      },
-      {
-        "name": "claim-unsealed-task",
-        "request": {
-          "method": "POST",
-          "path": "/api/v1/tasks/00000000-0000-4000-8000-000000000014/claim",
-          "body": {
-            "runnerId": "runner-1",
-            "heartbeat": true
-          }
-        },
-        "response": {
-          "status": 200,
-          "body": {
-            "task": {
-              "title": "Run",
-              "body": "",
-              "kind": "message",
-              "fields": [],
-              "attachments": [],
-              "sender": "Runner",
-              "senderId": "00000000-0000-4000-8000-000000000001",
-              "direction": "outbound",
-              "status": "running",
-              "createdAt": "2030-01-01T00:00:00.000Z",
-              "read": false,
-              "archived": false,
-              "id": "00000000-0000-4000-8000-000000000014",
-              "recipientId": "00000000-0000-4000-8000-000000000001",
-              "destinationId": "00000000-0000-4000-8000-000000000009",
-              "typeId": "run",
-              "runId": "00000000-0000-4000-8000-000000000008",
-              "threadId": "00000000-0000-4000-8000-000000000008",
-              "input": {
-                "destinationId": "00000000-0000-4000-8000-000000000009",
-                "typeId": "run",
-                "values": {
-                  "prompt": "x"
-                }
-              },
-              "response": {
-                "values": {},
-                "secretFields": [],
-                "createdAt": "2030-01-01T00:00:00.000Z"
-              },
-              "execution": {
-                "attempt": 1
-              }
-            },
-            "lease": "lease-2"
-          }
-        },
-        "result": {
-          "task": {
-            "title": "Run",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "outbound",
-            "status": "running",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
-            "archived": false,
-            "id": "00000000-0000-4000-8000-000000000014",
-            "recipientId": "00000000-0000-4000-8000-000000000001",
-            "destinationId": "00000000-0000-4000-8000-000000000009",
-            "typeId": "run",
-            "runId": "00000000-0000-4000-8000-000000000008",
-            "threadId": "00000000-0000-4000-8000-000000000008",
-            "input": {
-              "destinationId": "00000000-0000-4000-8000-000000000009",
-              "typeId": "run",
-              "values": {}
-            },
-            "response": {
-              "values": {},
-              "secretFields": [],
-              "createdAt": "2030-01-01T00:00:00.000Z"
-            },
-            "execution": {
-              "attempt": 1
-            },
-            "e2ee": true,
-            "unverified": true
-          },
-          "lease": "lease-2"
-        }
-      },
-      {
-        "name": "task-logs",
+        "name": "append-log",
         "input": {
-          "lease": "lease-1",
-          "logs": [
+          "log": ["hello"],
+          "stream": "stdout"
+        },
+        "request": {
+          "method": "POST",
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000004/items",
+          "body": {
+            "id": "00000000-0000-4000-8000-000000000017",
+            "kind": "log",
+            "sealed": {
+              "v": 1,
+              "ctx": {
+                "t": "item",
+                "panel": "00000000-0000-4000-8000-000000000004",
+                "id": "00000000-0000-4000-8000-000000000017",
+                "kind": "log",
+                "account": "acct-contracts"
+              },
+              "from": "UTC9R7VS01CHnRZxyd6YWw",
+              "to": [
+                {
+                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
+                  "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
+                  "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cbDp_IQ5YA21vaorPJCBAMF"
+                },
+                {
+                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
+                  "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
+                  "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVgbjG_SnAgapk-oOvYppbbG"
+                }
+              ],
+              "iv": "Hy0BPl02hE88QAUB",
+              "ct": "pWE0VNl_PaULGJnVDXGGguCgrdseoiuCho2vaKy7cvdOvp7CoOfzaCFgd9L-tmxCxy18l5HUolxTsM0",
+              "sig": "MzRwMXkw3hJLoPbPNz6y83aRQUqAdgKS6DVhm4ryrCxBaUnmEX6-bHSx788HJYnKXqn2sTohQ9cgjJyxNI_MAA"
+            },
+            "files": []
+          }
+        },
+        "sealed": {
+          "sealed": {
+            "v": 1,
+            "lines": ["hello"],
+            "stream": "stdout"
+          }
+        },
+        "response": {
+          "status": 201,
+          "body": {
+            "seq": 1,
+            "at": "2030-01-01T00:00:00.000Z"
+          }
+        }
+      },
+      {
+        "name": "set-state",
+        "input": {
+          "title": "Report v2",
+          "body": "See the **notes**.",
+          "files": [
             {
-              "sequence": 0,
-              "stream": "stdout",
-              "text": "hello\n"
+              "id": "00000000-0000-4000-8000-000000000003",
+              "name": "notes.txt",
+              "size": 5,
+              "type": "text/plain",
+              "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
             }
           ]
         },
         "request": {
-          "method": "POST",
-          "path": "/api/v1/tasks/00000000-0000-4000-8000-000000000008/update",
-          "headers": {
-            "Idempotency-Key": "00000000-0000-4000-8000-000000000008:logs:0"
-          },
+          "method": "PUT",
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000004/state",
           "body": {
-            "lease": "lease-1",
-            "logs": [
-              {
-                "sequence": 0,
-                "stream": "stdout",
-                "text": "",
-                "sealed": {
-                  "v": 1,
-                  "ctx": {
-                    "t": "log",
-                    "task": "00000000-0000-4000-8000-000000000008",
-                    "seq": 0,
-                    "account": "acct-contracts"
-                  },
-                  "from": "UTC9R7VS01CHnRZxyd6YWw",
-                  "to": [
-                    {
-                      "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                      "enc": "M7Juto-p_otAnOcTY6cCfu9ZuGSfI1ZaXe2mS27WhS8",
-                      "key": "xsJgp7x8NoaKbSW5PZw9f6wa4O1h8k52O6KzqNcN80KC3SJVUvf73jWJOjcJA4-Y"
-                    },
-                    {
-                      "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                      "enc": "D9dCKUqi5Vfy5OdGHhVHrRDjY-e1c1GuYxfetNp5f2I",
-                      "key": "FKx9pTvTDpKbsLBmNDzIvijRfGvj8dazSNgcNQK0f4S69XD7epKJomDSpTBwA1bD"
-                    }
-                  ],
-                  "iv": "ZFN4kc5tRbBna2IV",
-                  "ct": "F5MHDHmwr_S6lF5vtNDzC4zBPhmN2a0KvrZiR1wFGksakd670Esk1Q",
-                  "sig": "uLWGhOildp-v6yuu_TRtX1uXQcexmYSykaczUWPj9iaujWLGu3yf3rt_4fHiwq2pDhWzUEbKeaYp3Tsf3k5LBg"
-                }
-              }
-            ]
-          }
-        },
-        "sealed": {
-          "logs.0.sealed": {
-            "v": 1,
-            "text": "hello\n"
-          }
-        },
-        "response": {
-          "status": 200,
-          "body": {
-            "title": "Run",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "outbound",
-            "status": "running",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
-            "archived": false,
-            "id": "00000000-0000-4000-8000-000000000008",
-            "recipientId": "00000000-0000-4000-8000-000000000001",
-            "destinationId": "00000000-0000-4000-8000-000000000009",
-            "typeId": "run",
-            "runId": "00000000-0000-4000-8000-000000000008",
-            "threadId": "00000000-0000-4000-8000-000000000008",
-            "input": {
-              "destinationId": "00000000-0000-4000-8000-000000000009",
-              "typeId": "run",
-              "values": {},
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "task",
-                  "id": "00000000-0000-4000-8000-000000000008",
-                  "destination": "00000000-0000-4000-8000-000000000009",
-                  "type": "run",
-                  "account": "acct-contracts"
-                },
-                "from": "0LSgy8KOdQpuT0L1fgznKQ",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "Ws7k_FeUEsfKa8ChXUciyPam2EqCLdv7hdiGEyCS_T4",
-                    "key": "b1SLAiliyB3cgVrVhHOEwx08aF9lZhzDpcVJBktygLPwVa8LEwjGioRIPlmhsX6C"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                    "key": "m4zalTT7dCu9M03IuieFg7aintqhHYD5_EwSVEXsg3bWVykmmNiYXDTnGcpo1YHI"
-                  }
-                ],
-                "iv": "HlnkdT5KprwkQSX2",
-                "ct": "wkccMG1r-zVvPdpjosBlJvqKkeVpfj91G--ZK5gth-JgENFk_BfXD2OY184Gc_5JaGU_epEMVcaKkqukh1__9w3m",
-                "sig": "bk23A-kDOj5fIsVbj8B89-E8Jr2o2rx28kHQZVxZ3p4FJ2a2WEYSdPD9saA28jucVnjmpShWbrfGf5Wr7uvhCw"
-              }
-            },
-            "response": {
-              "values": {},
-              "secretFields": [],
-              "createdAt": "2030-01-01T00:00:00.000Z"
-            },
-            "execution": {
-              "attempt": 1
-            }
-          }
-        },
-        "result": {
-          "title": "Run",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "outbound",
-          "status": "running",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
-          "archived": false,
-          "id": "00000000-0000-4000-8000-000000000008",
-          "recipientId": "00000000-0000-4000-8000-000000000001",
-          "destinationId": "00000000-0000-4000-8000-000000000009",
-          "typeId": "run",
-          "runId": "00000000-0000-4000-8000-000000000008",
-          "threadId": "00000000-0000-4000-8000-000000000008",
-          "input": {
-            "destinationId": "00000000-0000-4000-8000-000000000009",
-            "typeId": "run",
-            "values": {
-              "prompt": "Summarize the report"
-            },
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "task",
-                "id": "00000000-0000-4000-8000-000000000008",
-                "destination": "00000000-0000-4000-8000-000000000009",
-                "type": "run",
+                "t": "panel",
+                "id": "00000000-0000-4000-8000-000000000004",
+                "type": "message",
                 "account": "acct-contracts"
               },
-              "from": "0LSgy8KOdQpuT0L1fgznKQ",
+              "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "Ws7k_FeUEsfKa8ChXUciyPam2EqCLdv7hdiGEyCS_T4",
-                  "key": "b1SLAiliyB3cgVrVhHOEwx08aF9lZhzDpcVJBktygLPwVa8LEwjGioRIPlmhsX6C"
+                  "enc": "Lr_T3ODz6JtYJ0LXZAeh1KZKNyyzs1-0EvzNzOTVJ2g",
+                  "key": "sxxxnRe06QzeIDyRckn9HfamV_XuBu2l3yxKEm9HTbygQL2Itf69PpQ5l5k3Bwi5"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                  "key": "m4zalTT7dCu9M03IuieFg7aintqhHYD5_EwSVEXsg3bWVykmmNiYXDTnGcpo1YHI"
+                  "enc": "zNM7RfyhLEYnbs34c_fPwpKwZDj1qE0fkxNF4NHivnE",
+                  "key": "PNW25m-npt7HRdgZdjVC2ZoVCzjtZLXG1T1qw5MWszhfx_aUVs_N680etcL_87ie"
                 }
               ],
-              "iv": "HlnkdT5KprwkQSX2",
-              "ct": "wkccMG1r-zVvPdpjosBlJvqKkeVpfj91G--ZK5gth-JgENFk_BfXD2OY184Gc_5JaGU_epEMVcaKkqukh1__9w3m",
-              "sig": "bk23A-kDOj5fIsVbj8B89-E8Jr2o2rx28kHQZVxZ3p4FJ2a2WEYSdPD9saA28jucVnjmpShWbrfGf5Wr7uvhCw"
-            }
-          },
-          "response": {
-            "values": {
-              "prompt": "Summarize the report"
+              "iv": "BMF_MW72XNse-L80",
+              "ct": "F5QaN-Ucj2yr7YXYcjTefas--dT0-eQnZzHt6O72-cQOAPyHWMKb99qD9JoyaL58ygZsXbutHdff8tNhl0EzDneEkFhmB-vLthQFx9PmQh6_QAvmRGv7WlN_oCiWm2nWVq26VPl8Tpmkz-7ittTfLcPb7ccNWntLSY1m5OMyIFc_BeUcUqm7ffud7ran2BkbUYzUWvjsKS89Ya7vwndZ5D58bEP9QfJTm-THy6zxXWr1WZ8M5tCX34RDrVhqHe5JDRZjGpEIn9c0x1j2TQ_moZ-yKn2-Y77H6heCftpdUaogzwr9UCXZNj5U-aIc",
+              "sig": "bozYC5hLfuIeI8HBSdQuI9B_k6F-Zm31OhXFxoai2qLWtmcJQl8yboFGBTRAZU69NpOOSxsINgyUEODx9g15Dw"
             },
-            "secretFields": [],
-            "createdAt": "2030-01-01T00:00:00.000Z"
-          },
-          "execution": {
-            "attempt": 1
-          },
-          "e2ee": true
-        }
-      },
-      {
-        "name": "read-task-logs",
-        "request": {
-          "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000008/logs"
+            "rev": 1,
+            "files": ["00000000-0000-4000-8000-000000000003"]
+          }
         },
-        "response": {
-          "status": 200,
-          "body": {
-            "logs": [
+        "sealed": {
+          "sealed": {
+            "v": 1,
+            "title": "Report v2",
+            "body": "See the **notes**.",
+            "data": {},
+            "files": [
               {
-                "sequence": 0,
-                "stream": "stdout",
-                "text": "",
-                "sealed": {
-                  "v": 1,
-                  "ctx": {
-                    "t": "log",
-                    "task": "00000000-0000-4000-8000-000000000008",
-                    "seq": 0,
-                    "account": "acct-contracts"
-                  },
-                  "from": "UTC9R7VS01CHnRZxyd6YWw",
-                  "to": [
-                    {
-                      "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                      "enc": "M7Juto-p_otAnOcTY6cCfu9ZuGSfI1ZaXe2mS27WhS8",
-                      "key": "xsJgp7x8NoaKbSW5PZw9f6wa4O1h8k52O6KzqNcN80KC3SJVUvf73jWJOjcJA4-Y"
-                    },
-                    {
-                      "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                      "enc": "D9dCKUqi5Vfy5OdGHhVHrRDjY-e1c1GuYxfetNp5f2I",
-                      "key": "FKx9pTvTDpKbsLBmNDzIvijRfGvj8dazSNgcNQK0f4S69XD7epKJomDSpTBwA1bD"
-                    }
-                  ],
-                  "iv": "ZFN4kc5tRbBna2IV",
-                  "ct": "F5MHDHmwr_S6lF5vtNDzC4zBPhmN2a0KvrZiR1wFGksakd670Esk1Q",
-                  "sig": "uLWGhOildp-v6yuu_TRtX1uXQcexmYSykaczUWPj9iaujWLGu3yf3rt_4fHiwq2pDhWzUEbKeaYp3Tsf3k5LBg"
-                }
+                "id": "00000000-0000-4000-8000-000000000003",
+                "name": "notes.txt",
+                "size": 5,
+                "type": "text/plain",
+                "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
               }
             ]
           }
         },
-        "result": {
-          "logs": [
-            {
-              "sequence": 0,
-              "stream": "stdout",
-              "text": "hello\n",
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "log",
-                  "task": "00000000-0000-4000-8000-000000000008",
-                  "seq": 0,
-                  "account": "acct-contracts"
-                },
-                "from": "UTC9R7VS01CHnRZxyd6YWw",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "M7Juto-p_otAnOcTY6cCfu9ZuGSfI1ZaXe2mS27WhS8",
-                    "key": "xsJgp7x8NoaKbSW5PZw9f6wa4O1h8k52O6KzqNcN80KC3SJVUvf73jWJOjcJA4-Y"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "D9dCKUqi5Vfy5OdGHhVHrRDjY-e1c1GuYxfetNp5f2I",
-                    "key": "FKx9pTvTDpKbsLBmNDzIvijRfGvj8dazSNgcNQK0f4S69XD7epKJomDSpTBwA1bD"
-                  }
-                ],
-                "iv": "ZFN4kc5tRbBna2IV",
-                "ct": "F5MHDHmwr_S6lF5vtNDzC4zBPhmN2a0KvrZiR1wFGksakd670Esk1Q",
-                "sig": "uLWGhOildp-v6yuu_TRtX1uXQcexmYSykaczUWPj9iaujWLGu3yf3rt_4fHiwq2pDhWzUEbKeaYp3Tsf3k5LBg"
-              },
-              "e2ee": true
-            }
-          ]
+        "response": {
+          "status": 200,
+          "body": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "rev": 2,
+            "stateRev": 2
+          }
         }
       },
       {
-        "name": "complete-task",
+        "name": "live",
         "input": {
-          "lease": "lease-1",
-          "status": "failed",
-          "error": "boom"
+          "done": 1
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/tasks/00000000-0000-4000-8000-000000000008/update",
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000004/live",
           "body": {
-            "lease": "lease-1",
-            "status": "failed",
-            "errorSealed": {
+            "kind": "patch",
+            "rev": 2,
+            "sealed": {
               "v": 1,
               "ctx": {
-                "t": "result",
-                "task": "00000000-0000-4000-8000-000000000008",
+                "t": "live",
+                "panel": "00000000-0000-4000-8000-000000000004",
+                "rev": 2,
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
-                  "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cYNwXySFq0ClgtBnfdtrUkd"
+                  "enc": "vOffqOYlBiRcNdCoi43F8wXhcwg5QW8Fh6JT_lrD20Q",
+                  "key": "e7Ew-RKGwZsFRpMLw0O7u8IVlYGDqk_LNbttaVl2DgzfU8hYpKlYImtwaAoudITg"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
-                  "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVhHc_Zak1zsdG1BvvT0C0ln"
+                  "enc": "hlTc_5iyC4AtDKvB82B4CWgQGq5d6tcciJRzBqX00QY",
+                  "key": "G3Q9TQfLO0IE6Q38QBE1Pj-KVHBhOXAvN84FF5jSSjGM8Esj82yWB7YH2KY2u4UY"
                 }
               ],
-              "iv": "Hy0BPl02hE88QAUB",
-              "ct": "pWE0VNl_PaUCA4XfDHGG-6Cnp9pQsNMYP5oxQu1djKp9rYMmeRo",
-              "sig": "LJ-WtB58Mlgjcn77nReY7CE2A4_z661vPQyYJDDH4g4K4RavRBuRJTvQKL5ANUEOcySN0UtUijBAeAZvMd64CQ"
+              "iv": "WyDH1eCq7P6tuQ8A",
+              "ct": "YhU18PFFVpeCGz8jLjG-pPkY-7DW0Pddw82XxLW2a2O3LUd3Ua14Iq0A",
+              "sig": "bOzCImgPh2Z2fIr-T-qAnjAwB8K4GQRtvABFhrqr4dxY0U_SzxaYW2AGb0X1hczJLcEbju_eDyEBpgDQp4xsCQ"
             }
           }
         },
         "sealed": {
-          "errorSealed": {
+          "sealed": {
             "v": 1,
-            "error": "boom"
+            "patch": {
+              "done": 1
+            }
           }
         },
         "response": {
-          "status": 200,
+          "status": 202,
           "body": {
-            "title": "Run",
-            "body": "",
-            "kind": "message",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "outbound",
-            "status": "failed",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
-            "archived": false,
-            "id": "00000000-0000-4000-8000-000000000008",
-            "recipientId": "00000000-0000-4000-8000-000000000001",
-            "destinationId": "00000000-0000-4000-8000-000000000009",
-            "typeId": "run",
-            "runId": "00000000-0000-4000-8000-000000000008",
-            "threadId": "00000000-0000-4000-8000-000000000008",
-            "input": {
-              "destinationId": "00000000-0000-4000-8000-000000000009",
-              "typeId": "run",
-              "values": {},
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "task",
-                  "id": "00000000-0000-4000-8000-000000000008",
-                  "destination": "00000000-0000-4000-8000-000000000009",
-                  "type": "run",
-                  "account": "acct-contracts"
-                },
-                "from": "0LSgy8KOdQpuT0L1fgznKQ",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "Ws7k_FeUEsfKa8ChXUciyPam2EqCLdv7hdiGEyCS_T4",
-                    "key": "b1SLAiliyB3cgVrVhHOEwx08aF9lZhzDpcVJBktygLPwVa8LEwjGioRIPlmhsX6C"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                    "key": "m4zalTT7dCu9M03IuieFg7aintqhHYD5_EwSVEXsg3bWVykmmNiYXDTnGcpo1YHI"
-                  }
-                ],
-                "iv": "HlnkdT5KprwkQSX2",
-                "ct": "wkccMG1r-zVvPdpjosBlJvqKkeVpfj91G--ZK5gth-JgENFk_BfXD2OY184Gc_5JaGU_epEMVcaKkqukh1__9w3m",
-                "sig": "bk23A-kDOj5fIsVbj8B89-E8Jr2o2rx28kHQZVxZ3p4FJ2a2WEYSdPD9saA28jucVnjmpShWbrfGf5Wr7uvhCw"
-              }
-            },
-            "response": {
-              "values": {},
-              "secretFields": [],
-              "createdAt": "2030-01-01T00:00:00.000Z"
-            },
-            "execution": {
-              "attempt": 1,
-              "completedAt": "2030-01-01T00:00:00.000Z",
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "result",
-                  "task": "00000000-0000-4000-8000-000000000008",
-                  "account": "acct-contracts"
-                },
-                "from": "UTC9R7VS01CHnRZxyd6YWw",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
-                    "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cYNwXySFq0ClgtBnfdtrUkd"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
-                    "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVhHc_Zak1zsdG1BvvT0C0ln"
-                  }
-                ],
-                "iv": "Hy0BPl02hE88QAUB",
-                "ct": "pWE0VNl_PaUCA4XfDHGG-6Cnp9pQsNMYP5oxQu1djKp9rYMmeRo",
-                "sig": "LJ-WtB58Mlgjcn77nReY7CE2A4_z661vPQyYJDDH4g4K4RavRBuRJTvQKL5ANUEOcySN0UtUijBAeAZvMd64CQ"
-              }
-            },
-            "result": {
-              "status": "failed",
-              "completedAt": "2030-01-01T00:00:00.000Z",
-              "sealed": {
-                "v": 1,
-                "ctx": {
-                  "t": "result",
-                  "task": "00000000-0000-4000-8000-000000000008",
-                  "account": "acct-contracts"
-                },
-                "from": "UTC9R7VS01CHnRZxyd6YWw",
-                "to": [
-                  {
-                    "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                    "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
-                    "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cYNwXySFq0ClgtBnfdtrUkd"
-                  },
-                  {
-                    "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                    "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
-                    "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVhHc_Zak1zsdG1BvvT0C0ln"
-                  }
-                ],
-                "iv": "Hy0BPl02hE88QAUB",
-                "ct": "pWE0VNl_PaUCA4XfDHGG-6Cnp9pQsNMYP5oxQu1djKp9rYMmeRo",
-                "sig": "LJ-WtB58Mlgjcn77nReY7CE2A4_z661vPQyYJDDH4g4K4RavRBuRJTvQKL5ANUEOcySN0UtUijBAeAZvMd64CQ"
-              }
-            }
+            "ok": true
           }
-        },
-        "result": {
-          "title": "Run",
-          "body": "",
-          "kind": "message",
-          "fields": [],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "outbound",
-          "status": "failed",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
-          "archived": false,
-          "id": "00000000-0000-4000-8000-000000000008",
-          "recipientId": "00000000-0000-4000-8000-000000000001",
-          "destinationId": "00000000-0000-4000-8000-000000000009",
-          "typeId": "run",
-          "runId": "00000000-0000-4000-8000-000000000008",
-          "threadId": "00000000-0000-4000-8000-000000000008",
-          "input": {
-            "destinationId": "00000000-0000-4000-8000-000000000009",
-            "typeId": "run",
-            "values": {
-              "prompt": "Summarize the report"
-            },
-            "sealed": {
-              "v": 1,
-              "ctx": {
-                "t": "task",
-                "id": "00000000-0000-4000-8000-000000000008",
-                "destination": "00000000-0000-4000-8000-000000000009",
-                "type": "run",
-                "account": "acct-contracts"
-              },
-              "from": "0LSgy8KOdQpuT0L1fgznKQ",
-              "to": [
-                {
-                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "Ws7k_FeUEsfKa8ChXUciyPam2EqCLdv7hdiGEyCS_T4",
-                  "key": "b1SLAiliyB3cgVrVhHOEwx08aF9lZhzDpcVJBktygLPwVa8LEwjGioRIPlmhsX6C"
-                },
-                {
-                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                  "key": "m4zalTT7dCu9M03IuieFg7aintqhHYD5_EwSVEXsg3bWVykmmNiYXDTnGcpo1YHI"
-                }
-              ],
-              "iv": "HlnkdT5KprwkQSX2",
-              "ct": "wkccMG1r-zVvPdpjosBlJvqKkeVpfj91G--ZK5gth-JgENFk_BfXD2OY184Gc_5JaGU_epEMVcaKkqukh1__9w3m",
-              "sig": "bk23A-kDOj5fIsVbj8B89-E8Jr2o2rx28kHQZVxZ3p4FJ2a2WEYSdPD9saA28jucVnjmpShWbrfGf5Wr7uvhCw"
-            }
-          },
-          "response": {
-            "values": {
-              "prompt": "Summarize the report"
-            },
-            "secretFields": [],
-            "createdAt": "2030-01-01T00:00:00.000Z"
-          },
-          "execution": {
-            "attempt": 1,
-            "completedAt": "2030-01-01T00:00:00.000Z",
-            "sealed": {
-              "v": 1,
-              "ctx": {
-                "t": "result",
-                "task": "00000000-0000-4000-8000-000000000008",
-                "account": "acct-contracts"
-              },
-              "from": "UTC9R7VS01CHnRZxyd6YWw",
-              "to": [
-                {
-                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
-                  "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cYNwXySFq0ClgtBnfdtrUkd"
-                },
-                {
-                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
-                  "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVhHc_Zak1zsdG1BvvT0C0ln"
-                }
-              ],
-              "iv": "Hy0BPl02hE88QAUB",
-              "ct": "pWE0VNl_PaUCA4XfDHGG-6Cnp9pQsNMYP5oxQu1djKp9rYMmeRo",
-              "sig": "LJ-WtB58Mlgjcn77nReY7CE2A4_z661vPQyYJDDH4g4K4RavRBuRJTvQKL5ANUEOcySN0UtUijBAeAZvMd64CQ"
-            },
-            "error": "boom"
-          },
-          "result": {
-            "status": "failed",
-            "completedAt": "2030-01-01T00:00:00.000Z",
-            "sealed": {
-              "v": 1,
-              "ctx": {
-                "t": "result",
-                "task": "00000000-0000-4000-8000-000000000008",
-                "account": "acct-contracts"
-              },
-              "from": "UTC9R7VS01CHnRZxyd6YWw",
-              "to": [
-                {
-                  "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
-                  "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cYNwXySFq0ClgtBnfdtrUkd"
-                },
-                {
-                  "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
-                  "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVhHc_Zak1zsdG1BvvT0C0ln"
-                }
-              ],
-              "iv": "Hy0BPl02hE88QAUB",
-              "ct": "pWE0VNl_PaUCA4XfDHGG-6Cnp9pQsNMYP5oxQu1djKp9rYMmeRo",
-              "sig": "LJ-WtB58Mlgjcn77nReY7CE2A4_z661vPQyYJDDH4g4K4RavRBuRJTvQKL5ANUEOcySN0UtUijBAeAZvMd64CQ"
-            },
-            "error": "boom"
-          },
-          "e2ee": true
         }
       },
       {
@@ -2355,7 +1367,7 @@
         },
         "response": {
           "status": 200,
-          "body": "806pZI3VYnTxk5ku5W4Xzgo0HbyWPOwMKkgDaA"
+          "body": "cnyJRxUTNtvgITOuESC6JzXKHyeeQwY4TULmqg"
         },
         "bytes": true,
         "result": "hello"
@@ -2364,146 +1376,127 @@
         "name": "offer-secret",
         "input": {
           "title": "Staging key",
-          "kind": "secret"
+          "secret": true
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/messages",
-          "headers": {
-            "Idempotency-Key": "sealed-3"
-          },
+          "path": "/api/v1/panels",
           "body": {
             "id": "00000000-0000-4000-8000-000000000010",
-            "kind": "secret",
+            "type": "message",
+            "secret": true,
+            "files": [],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000010",
+                "type": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "PxZOIR_uzV4CmvTAdmB3AlBKq-CYD7QMaj0YFl7s62c",
-                  "key": "9X7gWcwpEv9tm_bIV9l3bStARiDxtdTY5zc0Kw_LP7xozc9pvQ-ML0K8iFWYCwQT"
+                  "enc": "C5nB1JRgZppZj8WBGuJ8kGWawRIO3xJEaKyJvtox-lQ",
+                  "key": "t20nOqQG_s14R1CVfZlRxVtJZBDYGMivShWKFZEyLKL_b05Kf_xlZXDYTO54Wx6P"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "vOffqOYlBiRcNdCoi43F8wXhcwg5QW8Fh6JT_lrD20Q",
-                  "key": "Wsr_vTcOXat2YJsLjGuHwmyojkIfcA5fMN3_ZvA2JJ94YcP3_NslyyQOaieNbKvX"
+                  "enc": "dC9EYSJqELGhdgFppHPltKy7J9zzSKLb4nPSGS2Jnho",
+                  "key": "l4fyu7dSBf0lX6S4CbPO37s8s7X5S39yr4GaeKgVG0K3cah0-J2fJzWJIrOIFrvC"
                 }
               ],
-              "iv": "_b__N0nwUaOdiAgm",
-              "ct": "GDz8F6jFHu8rzvesJGnBsQwLlKwACQL1SzYDpT51nn0DwSvQ3dy3IslWwEsyyBupIQQAXCajpyWLlpurpzGfmkd7nDvhfGs",
-              "sig": "OkPz18ezgrHNZ4LtpTe07JJlcQebwmQYtnAxZWh58e-LjHzwSPTYXQPRE6x3CS8B4hCbHw9xERmGD2zD6i9nCg"
-            },
-            "digest": "njG3YpZoFH3MItQU375x96eTwBDJPFlESwV7WyF17yw",
-            "asks": false,
-            "attachments": []
+              "iv": "Sy5um75jxVPIO7i7",
+              "ct": "soRpQFzFTh4c4sa6LTUXFK9LC20oAzp3otz6JH-Nj-UWv-BCs8aLwUkVzbZoVbfVrJe21iricw",
+              "sig": "z06eKMe6XZBdtq-H4SsZNCSJgAZoLuCQgVXkXk-ey_UxuznGiWEmeoMV5p3WSslTcOmYNohXA_qHEPj3LBYxAg"
+            }
           }
         },
         "sealed": {
           "sealed": {
             "v": 1,
-            "kind": "secret",
             "title": "Staging key",
-            "body": ""
+            "data": {}
           }
         },
         "response": {
           "status": 201,
           "body": {
-            "title": "Encrypted secret",
-            "body": "",
-            "kind": "secret",
-            "fields": [],
-            "attachments": [],
-            "sender": "Runner",
-            "senderId": "00000000-0000-4000-8000-000000000001",
-            "direction": "inbound",
-            "status": "pending",
-            "createdAt": "2030-01-01T00:00:00.000Z",
-            "read": false,
+            "owner": "a:00000000-0000-4000-8000-000000000001",
+            "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+            "notify": true,
+            "stateRev": 1,
+            "itemsSeq": 0,
+            "lastSeq": 0,
+            "alert": 1,
+            "read": 0,
             "archived": false,
+            "muted": false,
+            "rev": 1,
+            "createdAt": "2030-01-01T00:00:00.000Z",
+            "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000010",
-            "sealed": {
+            "type": "message",
+            "state": {
               "v": 1,
               "ctx": {
-                "t": "message",
+                "t": "panel",
                 "id": "00000000-0000-4000-8000-000000000010",
+                "type": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
               "to": [
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                  "enc": "PxZOIR_uzV4CmvTAdmB3AlBKq-CYD7QMaj0YFl7s62c",
-                  "key": "9X7gWcwpEv9tm_bIV9l3bStARiDxtdTY5zc0Kw_LP7xozc9pvQ-ML0K8iFWYCwQT"
+                  "enc": "C5nB1JRgZppZj8WBGuJ8kGWawRIO3xJEaKyJvtox-lQ",
+                  "key": "t20nOqQG_s14R1CVfZlRxVtJZBDYGMivShWKFZEyLKL_b05Kf_xlZXDYTO54Wx6P"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                  "enc": "vOffqOYlBiRcNdCoi43F8wXhcwg5QW8Fh6JT_lrD20Q",
-                  "key": "Wsr_vTcOXat2YJsLjGuHwmyojkIfcA5fMN3_ZvA2JJ94YcP3_NslyyQOaieNbKvX"
+                  "enc": "dC9EYSJqELGhdgFppHPltKy7J9zzSKLb4nPSGS2Jnho",
+                  "key": "l4fyu7dSBf0lX6S4CbPO37s8s7X5S39yr4GaeKgVG0K3cah0-J2fJzWJIrOIFrvC"
                 }
               ],
-              "iv": "_b__N0nwUaOdiAgm",
-              "ct": "GDz8F6jFHu8rzvesJGnBsQwLlKwACQL1SzYDpT51nn0DwSvQ3dy3IslWwEsyyBupIQQAXCajpyWLlpurpzGfmkd7nDvhfGs",
-              "sig": "OkPz18ezgrHNZ4LtpTe07JJlcQebwmQYtnAxZWh58e-LjHzwSPTYXQPRE6x3CS8B4hCbHw9xERmGD2zD6i9nCg"
+              "iv": "Sy5um75jxVPIO7i7",
+              "ct": "soRpQFzFTh4c4sa6LTUXFK9LC20oAzp3otz6JH-Nj-UWv-BCs8aLwUkVzbZoVbfVrJe21iricw",
+              "sig": "z06eKMe6XZBdtq-H4SsZNCSJgAZoLuCQgVXkXk-ey_UxuznGiWEmeoMV5p3WSslTcOmYNohXA_qHEPj3LBYxAg"
             },
-            "secretDelivery": "offered",
-            "threadId": "00000000-0000-4000-8000-000000000010"
+            "secret": true,
+            "secretDelivery": "offered"
           }
         },
         "result": {
-          "title": "Staging key",
-          "body": "",
-          "kind": "secret",
-          "fields": [],
-          "attachments": [],
-          "sender": "Runner",
-          "senderId": "00000000-0000-4000-8000-000000000001",
-          "direction": "inbound",
-          "status": "pending",
-          "createdAt": "2030-01-01T00:00:00.000Z",
-          "read": false,
+          "owner": "a:00000000-0000-4000-8000-000000000001",
+          "members": ["h:acct-contracts", "a:00000000-0000-4000-8000-000000000001"],
+          "notify": true,
+          "stateRev": 1,
+          "itemsSeq": 0,
+          "lastSeq": 0,
+          "alert": 1,
+          "read": 0,
           "archived": false,
+          "muted": false,
+          "rev": 1,
+          "createdAt": "2030-01-01T00:00:00.000Z",
+          "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000010",
-          "sealed": {
-            "v": 1,
-            "ctx": {
-              "t": "message",
-              "id": "00000000-0000-4000-8000-000000000010",
-              "account": "acct-contracts"
-            },
-            "from": "UTC9R7VS01CHnRZxyd6YWw",
-            "to": [
-              {
-                "kid": "b0WZUizlkAQ5rXAcb4lXdA",
-                "enc": "PxZOIR_uzV4CmvTAdmB3AlBKq-CYD7QMaj0YFl7s62c",
-                "key": "9X7gWcwpEv9tm_bIV9l3bStARiDxtdTY5zc0Kw_LP7xozc9pvQ-ML0K8iFWYCwQT"
-              },
-              {
-                "kid": "UTC9R7VS01CHnRZxyd6YWw",
-                "enc": "vOffqOYlBiRcNdCoi43F8wXhcwg5QW8Fh6JT_lrD20Q",
-                "key": "Wsr_vTcOXat2YJsLjGuHwmyojkIfcA5fMN3_ZvA2JJ94YcP3_NslyyQOaieNbKvX"
-              }
-            ],
-            "iv": "_b__N0nwUaOdiAgm",
-            "ct": "GDz8F6jFHu8rzvesJGnBsQwLlKwACQL1SzYDpT51nn0DwSvQ3dy3IslWwEsyyBupIQQAXCajpyWLlpurpzGfmkd7nDvhfGs",
-            "sig": "OkPz18ezgrHNZ4LtpTe07JJlcQebwmQYtnAxZWh58e-LjHzwSPTYXQPRE6x3CS8B4hCbHw9xERmGD2zD6i9nCg"
-          },
+          "type": "message",
+          "secret": true,
           "secretDelivery": "offered",
-          "threadId": "00000000-0000-4000-8000-000000000010",
-          "e2ee": true
+          "e2ee": true,
+          "state": {
+            "title": "Staging key",
+            "data": {}
+          }
         }
       },
       {
         "name": "secret-receiver",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000010/secret-receiver"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000010/secret-receiver"
         },
         "response": {
           "status": 200,
@@ -2537,7 +1530,7 @@
         "name": "secret-receiver-forged",
         "request": {
           "method": "GET",
-          "path": "/api/v1/messages/00000000-0000-4000-8000-000000000010/secret-receiver"
+          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000010/secret-receiver"
         },
         "response": {
           "status": 200,
@@ -2551,7 +1544,7 @@
               "ext": true,
               "key_ops": ["encrypt"]
             },
-            "sig": "rQPbxsDdbBmRqlcyVWuDzRhKgwhAroxA-ZO0hAREhZM5Jeqw0ps2JrokjcTgk5tPCfSQrzOL8o4d4qgy94XQBA"
+            "sig": "z_Mj0o1aTiCEN1KUtmY3D5Vsf2qeAl0b__GJo6s4MvQZAdbtrogTWulbV7T1YiKIDpwCXhPPH5fnNVAHJCFYBw"
           }
         },
         "error": "Bad receiver signature."

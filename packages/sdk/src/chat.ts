@@ -9,8 +9,7 @@ import type {
   RoomTrust,
 } from './e2ee/index.js';
 import * as e2ee from './e2ee/index.js';
-import { z } from 'zod';
-import { chatFileLimits, fileTypeOf, limits, messageInputSchema } from './schema/index.js';
+import { chatFileLimits, fileTypeOf, limits, requestDraft, type AskInput } from './schema/index.js';
 import { shrinkImage, type ChatFile } from './images.js';
 import { HeraldError, readError, sleep } from './http.js';
 import type { KeyedSession } from './keyed.js';
@@ -564,9 +563,12 @@ export class ChatClient {
     form: Record<string, unknown>,
     options: ChatSendOptions & ChatFormRules = {},
   ) {
-    // The same schema the Inbox applies; an invalid form would only show as unverifiable.
-    const parsed = messageInputSchema.safeParse({ ...form, kind: 'form' });
-    if (!parsed.success) throw new HeraldError(z.prettifyError(parsed.error), 400);
+    // The same rules requests follow; an invalid form would only show as unverifiable.
+    try {
+      requestDraft(form as AskInput);
+    } catch (error) {
+      throw new HeraldError((error as Error).message, 400);
+    }
     const { deadline, answerers, ...rest } = options;
     return this.#post(target, '', rest, { kind: 'form', form, rules: { deadline, answerers } });
   }

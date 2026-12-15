@@ -1,3 +1,4 @@
+import { parseFrame, type StreamFrame } from './schema/events.js';
 /** The part of a `ws` WebSocket the multiplexer uses. */
 export interface EventSocket {
   on(event: 'open' | 'message' | 'close' | 'error', listener: (data?: unknown) => void): unknown;
@@ -7,26 +8,15 @@ export interface EventSocket {
   terminate?(): void;
 }
 /**
- * What woke a listener: the socket opened or closed, a sync event arrived (`revision` is absent
- * when the event did not carry a usable one, or could not be parsed), or another event arrived.
+ * What woke a listener: the socket opened or closed, a stream frame arrived, or a frame this
+ * client does not understand (`other`), which listeners treat as "something changed".
  */
-export type LiveEvent = { type: 'open' | 'close' | 'event' } | { type: 'sync'; revision?: number };
-/** The server answers this text frame itself, without waking the inbox. */
+export type LiveEvent = { type: 'open' | 'close' | 'other' } | StreamFrame;
+/** The server answers this text frame itself. */
 const PING = 'ping',
   PONG = 'pong';
-const parse = (data: unknown): LiveEvent | null => {
-  if (String(data) === PONG) return null;
-  try {
-    const event = JSON.parse(String(data)) as { type?: unknown; revision?: unknown } | null;
-    if (typeof event?.type === 'string' && event.type !== 'sync') return { type: 'event' };
-    const revision = event?.revision;
-    return Number.isSafeInteger(revision)
-      ? { type: 'sync', revision: revision as number }
-      : { type: 'sync' };
-  } catch {
-    return { type: 'sync' };
-  }
-};
+const parse = (data: unknown): LiveEvent | null =>
+  String(data) === PONG ? null : (parseFrame(String(data)) ?? { type: 'other' });
 /** Reconnect delay: exponential from 1 s, capped at 30 s, with 50–100% jitter. */
 export const backoff = (attempt: number, random = Math.random) =>
   Math.min(30_000, 1000 * 2 ** attempt) * (0.5 + random() / 2);
@@ -34,7 +24,7 @@ export const backoff = (attempt: number, random = Math.random) =>
 const STABLE = 30_000;
 /** A ping goes out this often; a socket that has not answered the previous one is dropped. */
 export const KEEPALIVE = 30_000;
-/** One live socket shared by every waiter; each open, close or event wakes all subscribers. */
+/** One live socket (`GET /stream`) shared by every listener; each open, close or frame wakes them all. */
 export class LiveSocket {
   #listeners = new Set<(event: LiveEvent) => void>();
   #connected = false;

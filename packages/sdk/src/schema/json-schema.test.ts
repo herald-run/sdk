@@ -2,10 +2,18 @@ import { describe, it, expect } from 'vitest';
 import {
   fieldsSchema,
   jsonSchemaFields,
-  messageInputSchema,
+  requestDraft,
+  type AskInput,
   validateAnswers,
   defaultAnswers,
 } from './index';
+const asks = (input: unknown) => {
+  try {
+    return !!requestDraft(input as AskInput);
+  } catch {
+    return false;
+  }
+};
 describe('JSON Schema form contract', () => {
   it('renders typed defaults and rejects answers outside constraints', () => {
     const fields = jsonSchemaFields({
@@ -41,11 +49,11 @@ describe('JSON Schema form contract', () => {
       jsonSchemaFields({ type: 'object', properties: {}, required: ['missing'] }),
     ).toThrow();
     expect(
-      messageInputSchema.safeParse({
+      asks({
         title: 'Both',
         fields: [{ id: 'a', type: 'text', label: 'A' }],
         schema: { type: 'object', properties: {} },
-      }).success,
+      }),
     ).toBe(false);
   });
   it('requires complete prescribed actions and protects secret defaults', () => {
@@ -57,12 +65,12 @@ describe('JSON Schema form contract', () => {
         { id: 'reject', label: 'Reject', values: { approved: false } },
       ],
     };
-    expect(messageInputSchema.safeParse(base).success).toBe(true);
+    expect(asks(base)).toBe(true);
     expect(
-      messageInputSchema.safeParse({
+      asks({
         ...base,
         actions: [...base.actions.slice(0, 1), { id: 'reject', label: 'Approve', values: {} }],
-      }).success,
+      }),
     ).toBe(false);
     expect(() =>
       jsonSchemaFields({

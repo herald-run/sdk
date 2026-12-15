@@ -6,28 +6,38 @@ import { createHash } from 'node:crypto';
 import { b64u } from '../src/e2ee/bytes';
 import * as e2ee from '../src/e2ee/index';
 import { setTestHooks } from '../src/e2ee/random';
+import {
+  parsePanelState,
+  requestDraft,
+  type AskInput,
+  type PanelState,
+  type PanelType,
+} from '../src/schema/index';
 import contracts from './contracts.json';
 export const NOW = '2030-01-01T00:00:00.000Z';
 const ACCOUNT = 'acct-contracts';
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const [RUNNER, MAILER, FILE, MESSAGE, TAMPERED, LOCKED, SECRET, TASK, DEST, OFFER] = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+const [RUNNER, MAILER, FILE, MESSAGE, TAMPERED, LOCKED, SECRET, REQUEST, OFFER] = [
+  1, 2, 3, 4, 5, 6, 7, 8, 10,
 ].map(id);
-const [REPLAYED, PLAIN, PLAIN_TASK] = [12, 13, 14].map(id);
+const [REPLAYED, PLAIN, ANSWER, FORGED, LOG] = [12, 13, 15, 16, 17].map(id);
 const octet = 'application/octet-stream';
+const PERSON = 'h:' + ACCOUNT;
+/** A stored panel record, as the server returns it. */
 const record = (fields: Record<string, unknown>) => ({
-  title: 'Encrypted message',
-  body: '',
-  kind: 'message',
-  fields: [],
-  attachments: [],
-  sender: 'Runner',
-  senderId: RUNNER,
-  direction: 'inbound',
-  status: 'pending',
-  createdAt: NOW,
-  read: false,
+  owner: 'a:' + RUNNER,
+  members: [PERSON, 'a:' + RUNNER],
+  notify: true,
+  stateRev: 1,
+  itemsSeq: 0,
+  lastSeq: 0,
+  alert: 1,
+  read: 0,
   archived: false,
+  muted: false,
+  rev: 1,
+  createdAt: NOW,
+  lastAt: NOW,
   ...fields,
 });
 function flip(text: string) {
@@ -73,113 +83,106 @@ export async function generateSealedContracts() {
       signer: e2ee.Signer = runner,
       to = [inbox, self],
     ) => e2ee.seal({ payload, ctx: { ...ctx, account: ACCOUNT }, signer, to });
+    /** A panel's state, sealed by `signer`, with the record the server stores for it. */
+    const panel = async (
+      pid: string,
+      type: PanelType,
+      state: PanelState,
+      fields: Record<string, unknown> = {},
+      signer: e2ee.Signer = runner,
+      to = [inbox, self],
+    ) => {
+      const sealed = await seal(state, { t: 'panel', id: pid, type }, signer, to);
+      return { sealed, record: record({ id: pid, type, state: sealed, ...fields }) };
+    };
+    const view = (r: Record<string, unknown>, state?: PanelState) => {
+      const meta: Record<string, unknown> = { ...r, e2ee: true };
+      delete meta.state;
+      return { ...meta, ...(state && { state }) };
+    };
 
     const fileKey = e2ee.fileKey();
     const notes = { id: FILE, name: 'notes.txt', size: 5, type: 'text/plain' };
     const opaque = { id: FILE, name: 'encrypted', type: octet, size: e2ee.sealedSize(5) };
-    const form = {
+    const note = {
+      title: 'Report',
+      body: 'See the **notes**.',
+      files: [{ ...notes, key: fileKey }],
+    };
+    const noteState = parsePanelState('message', note);
+    const sent = await panel(MESSAGE, 'message', noteState);
+    const deadline = '2030-01-01T00:10:00.000Z';
+    const ask = {
       title: 'Deploy v2?',
-      body: 'Ship **v2** to production.',
-      kind: 'form',
       fields: [{ id: 'approve', label: 'Approve', type: 'boolean', required: true }],
+      deadline,
     };
-    const formPayload = { ...form, attachments: [{ ...notes, key: fileKey }] };
-    const formEnv = await seal(formPayload, { t: 'message', id: MESSAGE });
-    const expiresAt = '2030-01-01T00:10:00.000Z';
-    const sent = record({
-      id: MESSAGE,
-      attachments: [opaque],
-      sealed: formEnv,
-      expiresAt,
-      threadId: MESSAGE,
-      revision: 1,
+    const { state: askState } = requestDraft(ask as AskInput);
+    const asked = await panel(REQUEST, 'request', askState, { status: 'open', deadline });
+    const answered = { ...asked.record, status: 'answered', itemsSeq: 1, lastSeq: 1, rev: 2 };
+    const answer = { type: 'submit', value: { approve: true } };
+    const item = (iid: string, kind: string, sealed: unknown, sender: string, seq = 1) => ({
+      panel: REQUEST,
+      seq,
+      id: iid,
+      kind,
+      sender,
+      at: NOW,
+      sealed,
     });
-    const opened = (r: Record<string, unknown>, content: Record<string, unknown>) => ({
-      ...r,
-      ...content,
-      e2ee: true,
-    });
-    const sentOpen = { ...form, attachments: [{ ...notes, key: fileKey }] };
-    const answerEnv = await seal(
-      { values: { approve: true } },
-      { t: 'response', message: MESSAGE, request: await e2ee.envelopeDigest(formEnv) },
-      identity,
+    const answerItem = item(
+      ANSWER,
+      'answer',
+      await seal(answer, { t: 'item', panel: REQUEST, id: ANSWER, kind: 'answer' }, identity),
+      PERSON,
     );
-    const answer = { values: {}, secretFields: [], createdAt: NOW };
-    const answered = {
-      ...sent,
-      status: 'answered',
-      revision: 2,
-      response: { ...answer, sealed: answerEnv },
-    };
-    const answeredOpen = opened(answered, {
-      ...sentOpen,
-      response: { ...answer, sealed: answerEnv, values: { approve: true } },
+    // Signed by the connection, which may not answer for the person.
+    const forgedItem = item(
+      FORGED,
+      'answer',
+      await seal(answer, { t: 'item', panel: REQUEST, id: FORGED, kind: 'answer' }),
+      'a:' + RUNNER,
+      2,
+    );
+    const itemView = (i: Record<string, unknown>, more: object) => ({
+      ...Object.fromEntries(Object.entries(i).filter(([k]) => k !== 'sealed')),
+      e2ee: true,
+      ...more,
     });
-    const strip = { title: 'Encrypted message', body: '', fields: [], e2ee: true };
-    const forgedEnv = await seal(form, { t: 'message', id: TAMPERED });
-    const tampered = record({ id: TAMPERED, sealed: { ...forgedEnv, ct: flip(forgedEnv.ct) } });
-    const locked = record({
-      id: LOCKED,
-      sender: 'Mailer',
-      senderId: MAILER,
-      sealed: await seal(form, { t: 'message', id: LOCKED }, mailer, [
+    const forged = await panel(TAMPERED, 'message', noteState);
+    const tampered = {
+      ...forged.record,
+      state: { ...forged.sealed, ct: flip(forged.sealed.ct) },
+    };
+    const locked = (
+      await panel(LOCKED, 'message', noteState, { owner: 'a:' + MAILER }, mailer, [
         inbox,
         { kid: mailer.kid, box: mailer.boxPub },
-      ]),
-    });
-    const secretForm = {
+      ])
+    ).record;
+    const replayed = { ...asked.record, id: REPLAYED };
+    const plain = { ...sent.record, id: PLAIN, state: undefined };
+    const secretAsk = {
       title: 'Token needed',
-      kind: 'form',
       fields: [{ id: 'secret', label: 'Token', type: 'secret', required: true }],
     };
-    const secretPayload = { ...secretForm, body: '', attachments: [] };
-    const secretEnv = await seal(secretPayload, { t: 'message', id: SECRET });
-    const secretRecord = record({ id: SECRET, sealed: secretEnv, threadId: SECRET, revision: 3 });
+    const { state: secretState } = requestDraft(secretAsk as AskInput);
+    const secretPanel = await panel(SECRET, 'request', secretState, { status: 'open' });
     const secretValue = await seal(
       { value: 'test-only-token' },
       { t: 'secret', message: SECRET, field: 'secret' },
       identity,
       [self],
     );
-    const taskEnv = await seal(
-      { values: { prompt: 'Summarize the report' } },
-      { t: 'task', id: TASK, destination: DEST, type: 'run' },
-      identity,
-    );
-    const taskInput = { destinationId: DEST, typeId: 'run', values: {} };
-    const task = record({
-      id: TASK,
-      title: 'Run',
-      direction: 'outbound',
-      status: 'running',
-      recipientId: RUNNER,
-      destinationId: DEST,
-      typeId: 'run',
-      runId: TASK,
-      threadId: TASK,
-      input: { ...taskInput, sealed: taskEnv },
-      response: answer,
-      execution: { attempt: 1 },
+    const log = { lines: ['hello'], stream: 'stdout' };
+    const logEnv = await seal(log, { t: 'item', panel: MESSAGE, id: LOG, kind: 'log' });
+    const update = { ...note, title: 'Report v2' };
+    const updated = await seal(parsePanelState('message', update), {
+      t: 'panel',
+      id: MESSAGE,
+      type: 'message',
     });
-    const taskOpen = (r: Record<string, unknown>) =>
-      opened(r, {
-        input: { ...taskInput, sealed: taskEnv, values: { prompt: 'Summarize the report' } },
-        response: { ...answer, values: { prompt: 'Summarize the report' } },
-      });
-    const logEnv = await seal({ text: 'hello\n' }, { t: 'log', task: TASK, seq: 0 });
-    const errorEnv = await seal({ error: 'boom' }, { t: 'result', task: TASK });
-    const failed = {
-      ...task,
-      status: 'failed',
-      result: { status: 'failed', completedAt: NOW, sealed: errorEnv },
-      execution: { attempt: 1, completedAt: NOW, sealed: errorEnv },
-    };
-    const failedOpen = {
-      ...taskOpen(failed),
-      result: { ...failed.result, error: 'boom' },
-      execution: { ...failed.execution, error: 'boom' },
-    };
+    const liveEnv = await seal({ patch: { done: 1 } }, { t: 'live', panel: MESSAGE, rev: 2 });
     const bytes = new Uint8Array(
       await new Response(e2ee.sealFile(fileKey, new TextEncoder().encode('hello'))).arrayBuffer(),
     );
@@ -190,35 +193,17 @@ export async function generateSealedContracts() {
       publicKey,
       sig: await e2ee.signReceiver(keyring, claim),
     };
-    const forged = {
+    const forgedReceiver = {
       ...receiver,
       sig: await e2ee.signReceiver(e2ee.createKeyring(ACCOUNT), claim),
     };
-    const offer = { title: 'Staging key', kind: 'secret' };
-    const offerPayload = { kind: 'secret', title: 'Staging key', body: '' };
-    const offerEnv = await seal(offerPayload, { t: 'message', id: OFFER });
-    const offered = record({
-      id: OFFER,
-      title: 'Encrypted secret',
-      kind: 'secret',
-      sealed: offerEnv,
+    const offer = { title: 'Staging key', secret: true };
+    const offerState = parsePanelState('message', { title: 'Staging key' });
+    const offered = await panel(OFFER, 'message', offerState, {
+      secret: true,
       secretDelivery: 'offered',
-      threadId: OFFER,
     });
-    // Records a keyed client must not trust: content replayed under another ID, unsealed
-    // answers to sealed requests, unsealed records from keyed connections and unsealed tasks.
-    const replayed = record({ id: REPLAYED, sealed: formEnv });
-    const plainAnswer = { ...answered, response: { ...answer, values: { approve: false } } };
-    const plain = record({ id: PLAIN, title: 'Hi', body: 'There', status: 'delivered' });
-    const plainTask = { ...task, id: PLAIN_TASK, input: { ...taskInput, values: { prompt: 'x' } } };
-    const plainTaskStrip = {
-      ...plainTask,
-      e2ee: true,
-      unverified: true,
-      input: { ...taskInput, values: {} },
-      response: { ...answer, values: {} },
-    };
-    const messages = '/api/v1/messages';
+    const panels = '/api/v1/panels';
     return {
       token: e2ee.formatToken('hdr_test-only', runner.seed, fp),
       keyring,
@@ -246,151 +231,130 @@ export async function generateSealedContracts() {
         },
         {
           name: 'send',
-          input: { ...form, attachments: [{ ...notes, key: fileKey }], expiresIn: 600 },
+          input: note,
           request: {
             method: 'POST',
-            path: messages,
-            headers: { 'Idempotency-Key': 'sealed-1' },
+            path: panels,
+            body: { id: MESSAGE, type: 'message', files: [FILE], sealed: sent.sealed },
+          },
+          sealed: { sealed: { v: 1, ...noteState } },
+          response: { status: 201, body: sent.record },
+          result: view(sent.record, noteState),
+        },
+        {
+          name: 'ask',
+          input: ask,
+          request: {
+            method: 'POST',
+            path: panels,
             body: {
-              id: MESSAGE,
-              kind: 'message',
-              sealed: formEnv,
-              digest: await e2ee.idempotencyDigest(runner.seed, formPayload, 'sealed-1'),
-              asks: true,
-              attachments: [{ id: FILE }],
-              expiresIn: 600,
+              id: REQUEST,
+              type: 'request',
+              status: 'open',
+              deadline,
+              files: [],
+              sealed: asked.sealed,
             },
           },
-          sealed: { sealed: { v: 1, ...formPayload } },
-          response: { status: 201, body: sent },
-          result: opened(sent, sentOpen),
+          sealed: { sealed: { v: 1, ...askState } },
+          response: { status: 201, body: asked.record },
+          result: view(asked.record, askState),
         },
         {
           name: 'get',
-          request: { method: 'GET', path: `${messages}/${MESSAGE}` },
+          request: { method: 'GET', path: `${panels}/${REQUEST}` },
           response: { status: 200, body: answered },
-          result: answeredOpen,
+          result: view(answered, askState),
         },
         {
-          name: 'thread',
-          request: { method: 'GET', path: `${messages}/${MESSAGE}/thread?after=0` },
-          response: { status: 200, body: { messages: [answered] } },
-          result: { messages: [answeredOpen] },
+          name: 'items',
+          request: { method: 'GET', path: `${panels}/${REQUEST}/items?after=0` },
+          response: { status: 200, body: { items: [answerItem, forgedItem] } },
+          result: [
+            itemView(answerItem, { payload: answer }),
+            itemView(forgedItem, { unverified: true }),
+          ],
         },
         {
           name: 'get-tampered',
-          request: { method: 'GET', path: `${messages}/${TAMPERED}` },
+          request: { method: 'GET', path: `${panels}/${TAMPERED}` },
           response: { status: 200, body: tampered },
-          result: { ...tampered, ...strip, unverified: true },
+          result: { ...view(tampered), unverified: true },
         },
         {
           name: 'get-locked',
-          request: { method: 'GET', path: `${messages}/${LOCKED}` },
+          request: { method: 'GET', path: `${panels}/${LOCKED}` },
           response: { status: 200, body: locked },
-          result: { ...locked, ...strip, locked: true },
+          result: { ...view(locked), locked: true },
         },
         {
           name: 'get-replayed',
-          request: { method: 'GET', path: `${messages}/${REPLAYED}` },
+          request: { method: 'GET', path: `${panels}/${REPLAYED}` },
           response: { status: 200, body: replayed },
-          result: { ...replayed, ...strip, unverified: true },
+          result: { ...view(replayed), unverified: true },
         },
         {
-          name: 'get-unsealed-answer',
-          request: { method: 'GET', path: `${messages}/${MESSAGE}` },
-          response: { status: 200, body: plainAnswer },
-          result: { ...plainAnswer, ...strip, unverified: true, response: answer },
-        },
-        {
-          name: 'get-unsealed-from-keyed',
-          request: { method: 'GET', path: `${messages}/${PLAIN}` },
+          name: 'get-unsealed',
+          request: { method: 'GET', path: `${panels}/${PLAIN}` },
           response: { status: 200, body: plain },
-          result: { ...plain, ...strip, unverified: true },
+          result: { ...view(plain), unverified: true },
         },
         {
           name: 'send-secret-form',
-          input: secretForm,
+          input: secretAsk,
           request: {
             method: 'POST',
-            path: messages,
-            headers: { 'Idempotency-Key': 'sealed-2' },
+            path: panels,
             body: {
               id: SECRET,
-              kind: 'message',
-              sealed: secretEnv,
-              digest: await e2ee.idempotencyDigest(runner.seed, secretPayload, 'sealed-2'),
-              asks: true,
-              attachments: [],
+              type: 'request',
+              status: 'open',
+              files: [],
+              sealed: secretPanel.sealed,
             },
           },
-          sealed: { sealed: { v: 1, ...secretPayload } },
-          response: { status: 201, body: secretRecord },
-          result: opened(secretRecord, secretPayload),
+          sealed: { sealed: { v: 1, ...secretState } },
+          response: { status: 201, body: secretPanel.record },
+          result: view(secretPanel.record, secretState),
         },
         {
           name: 'collect-secrets',
-          request: { method: 'POST', path: `${messages}/${SECRET}/secrets`, body: {} },
+          request: { method: 'POST', path: `${panels}/${SECRET}/secrets`, body: {} },
           response: { status: 200, body: { secret: secretValue } },
           result: { secret: 'test-only-token' },
         },
         {
-          name: 'claim-task',
+          name: 'append-log',
+          input: { log: log.lines, stream: log.stream },
           request: {
             method: 'POST',
-            path: `/api/v1/tasks/${TASK}/claim`,
-            body: { runnerId: 'runner-1', heartbeat: true },
+            path: `${panels}/${MESSAGE}/items`,
+            body: { id: LOG, kind: 'log', sealed: logEnv, files: [] },
           },
-          response: { status: 200, body: { task, lease: 'lease-1', leaseExpiresAt: NOW } },
-          result: { task: taskOpen(task), lease: 'lease-1', leaseExpiresAt: NOW },
+          sealed: { sealed: { v: 1, ...log } },
+          response: { status: 201, body: { seq: 1, at: NOW } },
         },
         {
-          name: 'claim-unsealed-task',
+          name: 'set-state',
+          input: update,
+          request: {
+            method: 'PUT',
+            path: `${panels}/${MESSAGE}/state`,
+            body: { sealed: updated, rev: 1, files: [FILE] },
+          },
+          sealed: { sealed: { v: 1, ...parsePanelState('message', update) } },
+          response: { status: 200, body: { id: MESSAGE, rev: 2, stateRev: 2 } },
+        },
+        {
+          name: 'live',
+          input: { done: 1 },
           request: {
             method: 'POST',
-            path: `/api/v1/tasks/${PLAIN_TASK}/claim`,
-            body: { runnerId: 'runner-1', heartbeat: true },
+            path: `${panels}/${MESSAGE}/live`,
+            body: { kind: 'patch', rev: 2, sealed: liveEnv },
           },
-          response: { status: 200, body: { task: plainTask, lease: 'lease-2' } },
-          result: { task: plainTaskStrip, lease: 'lease-2' },
-        },
-        {
-          name: 'task-logs',
-          input: { lease: 'lease-1', logs: [{ sequence: 0, stream: 'stdout', text: 'hello\n' }] },
-          request: {
-            method: 'POST',
-            path: `/api/v1/tasks/${TASK}/update`,
-            headers: { 'Idempotency-Key': `${TASK}:logs:0` },
-            body: {
-              lease: 'lease-1',
-              logs: [{ sequence: 0, stream: 'stdout', text: '', sealed: logEnv }],
-            },
-          },
-          sealed: { 'logs.0.sealed': { v: 1, text: 'hello\n' } },
-          response: { status: 200, body: task },
-          result: taskOpen(task),
-        },
-        {
-          name: 'read-task-logs',
-          request: { method: 'GET', path: `${messages}/${TASK}/logs` },
-          response: {
-            status: 200,
-            body: { logs: [{ sequence: 0, stream: 'stdout', text: '', sealed: logEnv }] },
-          },
-          result: {
-            logs: [{ sequence: 0, stream: 'stdout', text: 'hello\n', sealed: logEnv, e2ee: true }],
-          },
-        },
-        {
-          name: 'complete-task',
-          input: { lease: 'lease-1', status: 'failed', error: 'boom' },
-          request: {
-            method: 'POST',
-            path: `/api/v1/tasks/${TASK}/update`,
-            body: { lease: 'lease-1', status: 'failed', errorSealed: errorEnv },
-          },
-          sealed: { errorSealed: { v: 1, error: 'boom' } },
-          response: { status: 200, body: failed },
-          result: failedOpen,
+          sealed: { sealed: { v: 1, patch: { done: 1 } } },
+          response: { status: 202, body: { ok: true } },
         },
         {
           name: 'download',
@@ -405,31 +369,23 @@ export async function generateSealedContracts() {
           input: offer,
           request: {
             method: 'POST',
-            path: messages,
-            headers: { 'Idempotency-Key': 'sealed-3' },
-            body: {
-              id: OFFER,
-              kind: 'secret',
-              sealed: offerEnv,
-              digest: await e2ee.idempotencyDigest(runner.seed, offerPayload, 'sealed-3'),
-              asks: false,
-              attachments: [],
-            },
+            path: panels,
+            body: { id: OFFER, type: 'message', secret: true, files: [], sealed: offered.sealed },
           },
-          sealed: { sealed: { v: 1, ...offerPayload } },
-          response: { status: 201, body: offered },
-          result: { ...offered, ...offerPayload, fields: [], e2ee: true },
+          sealed: { sealed: { v: 1, ...offerState } },
+          response: { status: 201, body: offered.record },
+          result: view(offered.record, offerState),
         },
         {
           name: 'secret-receiver',
-          request: { method: 'GET', path: `${messages}/${OFFER}/secret-receiver` },
+          request: { method: 'GET', path: `${panels}/${OFFER}/secret-receiver` },
           response: { status: 200, body: receiver },
           result: receiver,
         },
         {
           name: 'secret-receiver-forged',
-          request: { method: 'GET', path: `${messages}/${OFFER}/secret-receiver` },
-          response: { status: 200, body: forged },
+          request: { method: 'GET', path: `${panels}/${OFFER}/secret-receiver` },
+          response: { status: 200, body: forgedReceiver },
           error: 'Bad receiver signature.',
         },
       ],

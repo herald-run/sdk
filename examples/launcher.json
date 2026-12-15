@@ -1,0 +1,21 @@
+{
+  "type": "launcher",
+  "title": "Laptop",
+  "data": {
+    "runner": "laptop",
+    "types": [
+      {
+        "id": "task",
+        "label": "Start a task",
+        "fields": [
+          {
+            "id": "prompt",
+            "type": "textarea",
+            "label": "What should I work on?",
+            "required": true
+          }
+        ]
+      }
+    ]
+  }
+}
