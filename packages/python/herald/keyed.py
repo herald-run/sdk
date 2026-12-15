@@ -10,8 +10,6 @@ from .e2ee import E2eeError
 from .http import HeraldError
 
 NO_ENTRY = "No recipient entry for these keys."
-CONTENT = ("title", "body", "kind", "fields", "blocks", "actions", "requiresReview", "runId", "checkpointId", "group", "room")
-ENVELOPE_LIMIT = 20000
 FIELD_TYPES = ("text", "textarea", "number", "select", "multiselect", "boolean", "date", "secret", "file", "annotations")
 FIELD_KEYS = ("id", "label", "type", "default", "nullable", "uniqueItems", "integer", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "required", "attachmentId", "secret", "help", "placeholder", "options", "header", "other")
 FIELD_ID = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}")
@@ -180,57 +178,6 @@ def question_answers(questions, values):
     return out
 
 
-def _check_room(m):
-    if "room" in m and not (isinstance(m["room"], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", m["room"])):
-        _invalid("A room is 1 to 64 base64url characters.")
-
-
-def check_input(message):
-    """A content message as the server would store it; keyed clients validate before sealing."""
-    m = {k: v for k, v in message.items() if v is not None}
-    if not isinstance(m.get("title"), str) or not 0 < len(m["title"]) <= 180:
-        _invalid("Titles hold 1 to 180 characters.")
-    if not isinstance(m.setdefault("body", ""), str) or len(m["body"]) > 50000:
-        _invalid("Bodies hold at most 50,000 characters.")
-    if m.setdefault("kind", "message") not in ("message", "form", "report", "files"):
-        _invalid("Unknown message kind.")
-    if "questions" in m:
-        if m.get("fields") or "schema" in m:
-            _invalid("Use questions, schema or fields, not several.")
-        m["fields"] = question_fields(m.pop("questions"))
-    if "schema" in m:
-        if m.get("fields"):
-            _invalid("Use schema or fields, not both.")
-        m["fields"] = json_schema_fields(m.pop("schema"))
-    m["fields"] = check_fields(m.get("fields", []))
-    if "expiresAt" in m and "expiresIn" in m:
-        _invalid("Use expiresAt or expiresIn, not both.")
-    _check_room(m)
-    actions = m.get("actions")
-    if actions is not None:
-        if not isinstance(actions, list) or not 0 < len(actions) <= 8 or len({a.get("id") for a in actions}) != len(actions):
-            _invalid("Use 1 to 8 actions with unique IDs.")
-        for action in actions:
-            if any(f["type"] in ("secret", "file") for f in m["fields"]) or validate_answers(m["fields"], action.get("values") or {}):
-                _invalid("Actions must completely answer a form without secrets or files.")
-    return m
-
-
-def check_secret_offer(message):
-    """A secret offer: a title and body only; the value goes to the receiver the account signs."""
-    m = {k: v for k, v in message.items() if v is not None}
-    if not isinstance(m.get("title"), str) or not 0 < len(m["title"]) <= 180:
-        _invalid("Titles hold 1 to 180 characters.")
-    if not isinstance(m.setdefault("body", ""), str) or len(m["body"]) > 50000:
-        _invalid("Bodies hold at most 50,000 characters.")
-    if any(m.get(k) for k in ("fields", "attachments", "blocks", "actions", "schema", "questions", "publicKey")):
-        _invalid("Secret deliveries contain metadata only; use the encrypted delivery endpoint.")
-    if "expiresAt" in m and "expiresIn" in m:
-        _invalid("Use expiresAt or expiresIn, not both.")
-    _check_room(m)
-    return m
-
-
 def _annotation(a):
     share = lambda n: _number(n) and 0 <= n <= 1
     box = lambda b: isinstance(b, dict) and set(b) == {"x", "y", "w", "h"} and all(share(v) for v in b.values())
@@ -307,16 +254,6 @@ def validate_answers(fields, values, secret_ids=()):
     return errors
 
 
-def session_values(session):
-    out = {"prompt": session["prompt"], **({"attachments": session["attachments"]} if "attachments" in session else {})}
-    out.update({"mode_" + k: v for k, v in (session.get("modes") or {}).items()})
-    out.update({k: session[k] for k in ("model", "effort") if k in session})
-    if session.get("command"):
-        out["command"] = session["command"]["id"]
-        out.update({"argument_" + k: v for k, v in (session["command"].get("arguments") or {}).items()})
-    return out
-
-
 def check_files(files):
     if files is None:
         return []
@@ -331,18 +268,134 @@ def _omit(value, *keys):
     return {k: v for k, v in value.items() if v is not None and k not in keys}
 
 
-def strip(m, flag):
-    """Placeholder content for a record that could not be opened or verified."""
-    out = {**_omit(m, "blocks", "actions", "session"), "e2ee": True, flag: True}
-    if m.get("direction") != "outbound":
-        out.update(title="Encrypted secret" if m.get("kind") == "secret" else "Encrypted message", body="", fields=[])
-    if m.get("response"):
-        out["response"] = {**_omit(m["response"], "actionId"), "values": {}}
-    if m.get("input"):
-        out["input"] = {**_omit(m["input"], "session"), "values": {}}
-    for key in ("result", "execution"):
-        if m.get(key):
-            out[key] = _omit(m[key], "error")
+
+CARD_BYTES, ITEM_BYTES, LIVE_BYTES = 131_072, 65_536, 4096
+CARD_KINDS = ("message", "chat", "agent", "list", "stat", "custom")
+STATE_KEYS = ("title", "body", "size", "min", "data", "face", "detail", "media", "fields", "actions", "requiresReview", "files", "tags", "as")
+PERSON_ITEMS, OWNER_ITEMS = ("event", "answer", "decline"), ("log", "row")
+AGENT_KEY = re.compile(r"[\w.-]{1,64}")
+TAG = re.compile(r"[\w.-]{1,40}")
+
+
+def _size(value, name):
+    ok = isinstance(value, dict) and set(value) == {"w", "h"} and all(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 16 for v in value.values())
+    return value if ok else _invalid(f"{name} is {{w, h}} in 1 to 16 grid cells.")
+
+
+def check_sender(sender):
+    ok = isinstance(sender, dict) and isinstance(sender.get("key"), str) and AGENT_KEY.fullmatch(sender["key"]) and isinstance(sender.get("name"), str) and 0 < len(_trim(sender["name"])) <= 60
+    return {"key": sender["key"], "name": sender["name"]} if ok else _invalid("An agent sender needs a key and a 1 to 60 character name.")
+
+
+def check_state(kind, state):
+    """A card state as the TypeScript SDK's `parseCardState` reads it: unknown keys dropped, defaults filled."""
+    if kind not in CARD_KINDS:
+        _invalid("Unknown card kind.")
+    if not isinstance(state, dict):
+        _invalid("A card state is an object.")
+    s = {k: v for k, v in state.items() if k in STATE_KEYS and v is not None}
+    if not isinstance(s.get("title"), str) or not 0 < len(_trim(s["title"])) <= 180:
+        _invalid("Titles hold 1 to 180 characters.")
+    s["title"] = _trim(s["title"])
+    if "body" in s and not _fits(s["body"], 50000):
+        _invalid("Bodies hold at most 50,000 characters.")
+    for name in ("size", "min"):
+        if name in s:
+            _size(s[name], name)
+    s.setdefault("data", {})
+    if not isinstance(s["data"], dict):
+        _invalid("Card data is an object.")
+    if "media" in s and not (isinstance(s["media"], list) and len(s["media"]) <= 10 and all(isinstance(b, dict) for b in s["media"])):
+        _invalid("Use at most 10 media blocks.")
+    if "fields" in s:
+        s["fields"] = check_fields(s["fields"])
+    if "files" in s:
+        if len(s["files"]) > 10:
+            _invalid("Use at most 10 files.")
+        s["files"] = check_files(s["files"])
+    if "tags" in s and not (isinstance(s["tags"], list) and len(s["tags"]) <= 4 and all(isinstance(t, str) and TAG.fullmatch(t) for t in s["tags"])):
+        _invalid("Use at most 4 tags of letters, digits, dots, dashes or underscores.")
+    if "as" in s:
+        s["as"] = check_sender(s["as"])
+    actions = s.get("actions")
+    if actions is not None:
+        if not isinstance(actions, list) or not 0 < len(actions) <= 8 or not all(isinstance(a, dict) and isinstance(a.get("id"), str) for a in actions) or len({a["id"] for a in actions}) != len(actions):
+            _invalid("Use 1 to 8 actions with unique IDs.")
+        fields = s.get("fields", [])
+        for action in actions:
+            if any(f["type"] in ("secret", "file") for f in fields) or validate_answers(fields, action.get("values") or {}):
+                _invalid("Actions must completely answer a form without secrets or files.")
+    if kind == "custom" and "face" not in s:
+        _invalid("Custom cards need a face.")
+    if kind != "custom" and any(k in s for k in ("min", "face", "detail")):
+        _invalid("Only custom cards declare min, face and detail.")
+    if kind != "message" and any(k in s for k in ("fields", "actions", "requiresReview")):
+        _invalid("Only messages carry fields and actions.")
+    pdfs = {f["id"] for f in s.get("files", []) if f["type"] == "application/pdf"}
+    if any(f["type"] == "annotations" and f.get("attachmentId") not in pdfs for f in s.get("fields", [])):
+        _invalid("Annotations fields require an attached PDF.")
+    return s
+
+
+def check_item(kind, payload):
+    """An item payload of its kind; `answer` and `decline` are events."""
+    p = {k: v for k, v in payload.items() if v is not None}
+    if kind == "message":
+        if not _fits(p.get("text"), 50000):
+            _invalid("A message holds at most 50,000 characters.")
+        return {**p, **({"files": check_files(p["files"])} if "files" in p else {}), **({"as": check_sender(p["as"])} if "as" in p else {})}
+    if kind == "log":
+        lines = p.get("lines")
+        if not (isinstance(lines, list) and 0 < len(lines) <= 1000 and all(_fits(x, 4096) for x in lines)) or p.get("stream", "stdout") not in ("stdout", "stderr"):
+            _invalid("Log lines are 1 to 1000 strings of at most 4,096 characters.")
+        return p
+    if kind in ("edit", "reaction", "pin"):
+        if not _uuid(p.get("item")) or (kind == "edit" and not _fits(p.get("text"), 50000)) or (kind == "reaction" and not (isinstance(p.get("emoji"), str) and 0 < len(p["emoji"]) <= 32)):
+            _invalid(f"Malformed {kind}.")
+        return p
+    if kind == "row":
+        return p if isinstance(p.get("row"), dict) else _invalid("A row is an object.")
+    kind_ok = {"answer": ("submit",), "decline": ("decline",)}.get(kind)
+    if kind not in ("event", "answer", "decline") or (kind_ok and p.get("type") not in kind_ok):
+        _invalid("Unknown item kind.")
+    if p.get("type") == "submit":
+        p["value"] = check_answers(p.get("value"))
+        if "files" in p:
+            p["files"] = check_files(p["files"])
+        if "secrets" in p and not (isinstance(p["secrets"], list) and len(p["secrets"]) <= 30 and all(_fits(x, 64) for x in p["secrets"])):
+            _invalid("Malformed secrets.")
+    elif p.get("type") == "decline":
+        if "value" in p and not _fits(p["value"], 1000):
+            _invalid("A decline note holds at most 1,000 characters.")
+    elif p.get("type") not in ("action", "set", "select", "message"):
+        _invalid("Unknown event type.")
+    return p
+
+
+def answer_fits(state, event):
+    """Whether a submit answers a request: a declared action's values, or valid form values."""
+    if event.get("type") != "submit" or not state:
+        return False
+    actions = state.get("actions") or []
+    if event.get("action"):
+        match = next((a for a in actions if a["id"] == event["action"]), None)
+        return match is not None and (match.get("values") or {}) == event.get("value")
+    fields = state.get("fields") or []
+    if actions and not fields:
+        return False
+    return not validate_answers(fields, event["value"], event.get("secrets") or [])
+
+
+def merge_patch(target, patch):
+    """RFC 7396 JSON merge patch."""
+    if not isinstance(patch, dict):
+        return patch
+    out = dict(target) if isinstance(target, dict) else {}
+    for key, value in patch.items():
+        if value is None:
+            out.pop(key, None)
+        else:
+            out[key] = merge_patch(out.get(key), value)
     return out
 
 
@@ -353,8 +406,6 @@ class KeyedSession:
         self.pin, self._on_pin = pin, on_pin
         # File keys learned from uploads and opened records, by file ID.
         self.files = {}
-        # Task IDs -> the integration that runs them, so logs open only under its key.
-        self._runners = {}
         # Record IDs -> their team: set at send time or from a verified envelope's `ctx.team` only.
         self._teams = {}
         self._state, self._loaded = None, 0.0
@@ -414,7 +465,7 @@ class KeyedSession:
         if s.get("ws") is None:
             return None
         if record_id not in self._teams and record is not None:
-            await self.open_record(await record())
+            await self.open_card(await record())
         return self._teams.get(record_id) or e2ee._fail("The record has no team.")
 
     async def _load(self):
@@ -474,187 +525,150 @@ class KeyedSession:
         member = s["ws"].members.get(((env or {}).get("ctx") or {}).get("member"))
         return member["kid"] if member else None
 
-    @staticmethod
-    def _integration(integration_id):
-        return lambda s, env=None: s["kids"].get(integration_id) if integration_id else None
-
     def _learn(self, files):
         for f in files:
             self.files[f["id"]] = f
 
-    async def _seal(self, payload, ctx, team=None):
+    async def _seal(self, payload, ctx, team=None, limit=None):
         s = await self.state()
+        if limit is not None and len(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()) > limit:
+            raise HeraldError(f"Content is larger than {limit} bytes.", 413)
         return e2ee.seal(payload=payload, ctx={**ctx, "account": s["account"], **({"team": team} if team else {})}, signer=s["me"], to=self._to(s, team))
 
-    async def seal_message(self, message, idempotency_key):
-        """A sealed request body under a new record ID; secret offers seal their title and body."""
-        message = dict(message)
-        team = self._team(await self.state(), message.pop("team", None))
-        body = await self._seal_message(message, idempotency_key, team)
-        return {**body, "team": team} if team else body
+    def card_key(self, key):
+        """A card key's keyed digest, which the server stores, and the card ID derived from it."""
+        if not isinstance(key, str) or not 0 < len(key) <= 200:
+            e2ee._fail("A card key is 1 to 200 characters.")
+        secret = e2ee._hkdf(e2ee._bytes(self.seed, 32), "herald/e2ee/v1 card")
+        digest = e2ee._hmac(secret, e2ee.canon({"key": key}).encode())
+        raw = bytearray(e2ee._hmac(secret, b"id", digest)[:16])
+        raw[6] = (raw[6] & 0x0F) | 0x80
+        raw[8] = (raw[8] & 0x3F) | 0x80
+        return {"key": e2ee.b64u_encode(digest), "id": str(uuid.UUID(bytes=bytes(raw)))}
 
-    async def _seal_message(self, message, idempotency_key, team):
-        record_id = str(uuid.uuid4())
-        if team:
-            self._teams[record_id] = team
-        if message.get("kind") == "secret":
-            m = check_secret_offer(message)
-            payload = {"kind": "secret", "title": m["title"], "body": m["body"]}
-            body = {"id": record_id, "kind": "secret", "sealed": await self._seal(payload, {"t": "message", "id": record_id}, team), "digest": e2ee.idempotency_digest(self.seed, payload, idempotency_key), "asks": False, "attachments": []}
-            return {**body, **{k: m[k] for k in ("taskId", "replyTo", "expiresAt", "expiresIn") if k in m}}
-        m = check_input(message)
-        files = []
-        for file in m.get("attachments") or []:
+    def file_keys(self, files):
+        """Files with their keys: given keys, else keys this session uploaded or opened."""
+        out = []
+        for file in files or []:
             known = {**self.files.get(file["id"], {}), **file}
             if not known.get("key"):
-                e2ee._fail(f"Attachment {file['id']} was not uploaded by this keyed client.")
-            files.append({k: known[k] for k in ("id", "name", "type", "size", "key")})
-        pdfs = {f["id"] for f in files if f["type"] == "application/pdf"}
-        if any(f["type"] == "annotations" and f["attachmentId"] not in pdfs for f in m["fields"]):
-            _invalid("Annotations fields require an attached PDF.")
-        payload = {"attachments": files, **{k: m[k] for k in CONTENT if k in m}}
-        body = {"id": record_id, "kind": "message", "sealed": await self._seal(payload, {"t": "message", "id": record_id}, team), "digest": e2ee.idempotency_digest(self.seed, payload, idempotency_key), "asks": m["kind"] == "form" or bool(m["fields"]) or bool(m.get("actions")), "attachments": [{"id": f["id"]} for f in files]}
-        return {**body, **{k: m[k] for k in ("taskId", "replyTo", "expiresAt", "expiresIn") if k in m}}
+                e2ee._fail(f"File {file['id']} was not uploaded by this keyed client.")
+            out.append(known)
+        return check_files(out)
 
-    async def open_record(self, m, task=False):
-        """A record's sealed parts opened, with `e2ee: True`; failures are flagged `locked` or `unverified`.
+    def card_state(self, kind, state):
+        """A state checked against its kind, with the keys of its files; 400 when it does not fit."""
+        state = dict(state)
+        if state.get("files"):
+            state["files"] = self.file_keys(state["files"])
+        return check_state(kind, state)
 
-        Content comes only from verified envelopes: an unsealed record and a sealed request with an
-        unsealed answer are `unverified`."""
-        if not isinstance(m, dict):
-            return m
+    async def seal_card(self, card, state):
+        """Seals a card's state (`ctx.t = "card"`); `card` has `id`, `kind` and optionally `team`."""
         s = await self.state()
-        ws = s.get("ws")
-        task = task or m.get("direction") == "outbound"
-        # `answeredBy` comes only from a verified answer.
-        m = {k: v for k, v in m.items() if k != "answeredBy"}
-        if m.get("response"):
-            m["response"] = {k: v for k, v in m["response"].items() if k != "by"}
-        response = m.get("response") or {}
+        state = self.card_state(card["kind"], state)
+        team = self._teams.get(card["id"]) or self._team(s, card.get("team"))
+        if team:
+            self._teams[card["id"]] = team
+        sealed = await self._seal(state, {"t": "card", "id": card["id"], "kind": card["kind"]}, team, CARD_BYTES)
+        return {"sealed": sealed, "files": [f["id"] for f in state.get("files", [])], "team": team, "state": state}
+
+    def _sign_key(self, s, principal, env):
+        """The signing key of a card member, if it may sign for the envelope's team."""
+        pid, team = principal[2:], (env.get("ctx") or {}).get("team")
+        if principal.startswith("a:"):
+            kid = s["kids"].get(pid)
+            if not kid:
+                return None
+            if s.get("ws") is None:
+                return {"kid": kid, "sign": s["signers"][kid]}
+            cert = s["certs"].get(kid)
+            return {"kid": kid, "sign": cert["sign"]} if cert and team in cert["teams"] else None
+        if not principal.startswith("h:"):
+            return None
+        if s.get("ws") is None:
+            return {"kid": s["identity_kid"], "sign": s["identity"]} if pid == s["account"] else None
+        member = s["ws"].members.get(pid)
+        return {"kid": member["kid"], "sign": member["identity"]} if member and team in member["teams"] else None
+
+    async def _open_from(self, env, expect, principal):
+        """Opens `env` if the card member `principal` signed it; a new key triggers one refetch."""
+        s = await self.state()
+        key = self._sign_key(s, principal, env)
+        if (key or {}).get("kid") != env.get("from"):
+            s = await self.state(True)
+            key = self._sign_key(s, principal, env)
+        expect = dict(expect)
+        if s.get("ws") is not None and not isinstance(expect.get("team"), str):
+            e2ee._fail("The record has no team.")
+        if s.get("ws") is None:
+            expect.pop("team", None)
+        return e2ee.open(env, recipients=[s["me"]], signers=lambda k: key["sign"] if key and k == key["kid"] else None, expect={**expect, "account": s["account"]})
+
+    async def open_card(self, record):
+        """A card record with its state opened and checked; failures flag the view `locked` or `unverified`."""
+        record = dict(record)
+        state = record.pop("state", None)
+        view = {**record, "e2ee": True}
         try:
-            if task:
-                if not (m.get("input") or {}).get("sealed"):
-                    e2ee._fail("This task is not end-to-end encrypted.")
-                if m.get("recipientId"):
-                    self._runners[m["id"]] = m["recipientId"]
-            elif not m.get("sealed"):
-                e2ee._fail("This message is not end-to-end encrypted.")
-            # The server's `team` counts only once the envelope's signed `ctx.team` matched it.
-            if ws is not None and m.get("team") not in s["mine"]["teams"]:
-                e2ee._fail("The record is outside the teams this connection is certified for.")
-            out = {**m, "e2ee": True}
-            out = await (self._task(out, m["input"]["sealed"]) if task else self._content(out, m["sealed"]))
-            if ws is not None:
-                self._teams[m["id"]] = m["team"]
-            if not task and response.get("sealed"):
-                out = await self._response(out, m["sealed"], response["sealed"])
-            elif not task and out.get("kind") != "secret" and (m.get("response") or m.get("status") == "answered"):
-                e2ee._fail("A sealed request needs a sealed answer.")
-            for key in ("result", "execution"):
-                if not m.get(key):
-                    continue
-                env, error = m[key].get("sealed"), None
-                if env:
-                    error = (await self._open(env, {"t": "result", "task": m["id"], "team": m.get("team")}, self._integration(m.get("recipientId")))).get("error")
-                    if error is not None and not isinstance(error, str):
-                        e2ee._fail("Malformed task result.")
-                out[key] = _omit({**_omit(m[key], "error"), "error": error})
-            return out
-        except E2eeError as error:
-            return strip(m, "locked" if str(error) == NO_ENTRY else "unverified")
-
-    async def _content(self, out, env):
-        payload = await self._open(env, {"t": "message", "id": out.get("id"), "team": out.get("team")}, self._integration(out.get("senderId")))
-        files = check_files(payload.pop("attachments", None))
-        fields = {k: v for k, v in payload.items() if k != "v"}
-        try:
-            # A malformed room loses the link, not the message.
-            _check_room(fields)
-        except HeraldError:
-            del fields["room"]
-        try:
-            content = check_secret_offer(fields) if fields.get("kind") == "secret" else check_input(fields)
-        except HeraldError:
-            e2ee._fail("Malformed message content.")
-        if (content.get("kind") == "secret") != (out.get("kind") == "secret"):
-            e2ee._fail("The message kind does not match its record.")
-        if content.get("kind") == "secret":
-            content["fields"] = []
-        self._learn(files)
-        # Server copies of content fields are dropped; only the envelope's count.
-        return {**_omit(out, *CONTENT), **{k: content[k] for k in CONTENT if k in content}, "attachments": files}
-
-    async def _task(self, out, env):
-        payload = await self._open(env, {"t": "task", "id": out.get("id"), "destination": out.get("destinationId"), "type": out.get("typeId"), "team": out.get("team")}, self._identity)
-        values, session = check_answers(payload.get("values", {})), payload.get("session")
-        if session is not None and not (isinstance(session, dict) and isinstance(session.get("prompt"), str)):
-            e2ee._fail("Malformed task input.")
-        files = check_files(payload.get("attachments"))
-        self._learn(files)
-        # Server copies of the input, session and answer are dropped; only the envelope's count.
-        out = {**_omit(out, "session", "blocks", "actions"), "input": {**_omit(out["input"], "session"), "values": values, **({"session": session} if session else {})}, "attachments": files}
-        if out.get("response"):
-            out["response"] = {**_omit(out["response"], "actionId"), "values": {**values, **session_values(session)} if session else values}
-        if session:
-            out["session"] = _omit(session, "attachments")
-        return out
-
-    async def _response(self, out, request, env):
-        expect = {"t": "response", "message": out["id"], "request": e2ee.envelope_digest(request), "team": out.get("team")}
-        payload = await self._open(env, expect, self._identity)
-        values, action, files = check_answers(payload.get("values")), payload.get("actionId"), check_files(payload.get("attachments"))
-        actions, fields = out.get("actions") or [], out.get("fields") or []
-        if action is not None:
-            match = next((a for a in actions if a.get("id") == action), None)
-            valid = isinstance(action, str) and match is not None and match.get("values") == values
-        else:
-            valid = not (actions and not fields) and not validate_answers(fields, values, out["response"].get("secretFields") or [])
-        if not valid:
-            e2ee._fail("The answer does not match the request.")
-        self._learn(files)
-        known = {f["id"] for f in out.get("attachments") or []}
-        # Verified: the signer is this member of the request's team.
-        by = env["ctx"]["member"] if (await self.state()).get("ws") is not None else None
-        return {**out, **({"answeredBy": by} if by else {}), "response": _omit({**out["response"], "values": values, "actionId": action, "by": by}), "attachments": (out.get("attachments") or []) + [f for f in files if f["id"] not in known]}
-
-    async def open_logs(self, task, logs, fetch):
-        """A task's log lines opened; only the integration running the task may sign them. `fetch` loads the task record when this session has not opened it."""
-        if not logs:
-            return logs
-        if task not in self._runners:
-            await self.open_record(await fetch(), task=True)
-        runner = self._runners.get(task)
-        opened = []
-        for log in logs:
+            s = await self.state()
+            if not state:
+                e2ee._fail("The card has no sealed state.")
+            if s.get("ws") is not None and record.get("team") not in s["mine"]["teams"]:
+                e2ee._fail("The card is outside the teams this connection is certified for.")
+            opened = await self._open_from(state, {"t": "card", "id": record["id"], "kind": record["kind"], "team": record.get("team")}, record["owner"])
             try:
-                if not log.get("sealed"):
-                    e2ee._fail("This log line is not end-to-end encrypted.")
-                text = (await self._open(log["sealed"], {"t": "log", "task": task, "seq": log["sequence"], "team": self._teams.get(task)}, self._integration(runner))).get("text")
-                opened.append({**log, "text": text, "e2ee": True} if isinstance(text, str) else e2ee._fail("Malformed log."))
-            except E2eeError as error:
-                opened.append({**log, "text": "", "e2ee": True, ("locked" if str(error) == NO_ENTRY else "unverified"): True})
-        return opened
+                checked = check_state(record["kind"], {k: v for k, v in opened.items() if k != "v"})
+            except HeraldError:
+                e2ee._fail("Malformed card state.")
+            self._learn(checked.get("files", []))
+            if s.get("ws") is not None:
+                self._teams[record["id"]] = record["team"]
+            return {**view, "state": checked}
+        except E2eeError as error:
+            return {**view, ("locked" if str(error) == NO_ENTRY else "unverified"): True}
 
-    async def seal_update(self, task, update, record=None):
-        """Seals log text (at most 4,096 characters per line) and the error of a task update."""
-        out = {k: v for k, v in update.items() if k not in ("logs", "error")}
-        team = await self.team_of(task, record)
+    async def seal_item(self, card, kind, payload, item_id=None):
+        """Seals an item for a card this session opened or created (`ctx.t = "item"`)."""
+        s = await self.state()
+        payload = dict(payload)
+        if payload.get("files"):
+            payload["files"] = self.file_keys(payload["files"])
+        payload = check_item(kind, payload)
+        item_id = item_id or str(uuid.uuid4())
+        team = self._teams.get(card["id"]) or (self._team(s, card.get("team")) if s.get("ws") is not None else None)
+        sealed = await self._seal(payload, {"t": "item", "card": card["id"], "id": item_id, "kind": kind}, team, ITEM_BYTES)
+        return {"id": item_id, "kind": kind, "sealed": sealed, "files": [f["id"] for f in payload.get("files", [])]}
 
-        async def seal(payload, ctx):
-            env = await self._seal(payload, ctx, team)
-            return env if len(json.dumps(env, separators=(",", ":"))) <= ENVELOPE_LIMIT else e2ee._fail("A sealed log line is too large.")
-        if update.get("logs") is not None:
-            out["logs"] = []
-            for log in update["logs"]:
-                if log.get("sealed"):
-                    out["logs"].append({"sequence": log["sequence"], "stream": log["stream"], "text": "", "sealed": log["sealed"]})
-                    continue
-                if len(log["text"]) > 4096:
-                    e2ee._fail("Log lines hold at most 4,096 characters.")
-                out["logs"].append({"sequence": log["sequence"], "stream": log["stream"], "text": "", "sealed": await seal({"text": log["text"]}, {"t": "log", "task": task, "seq": log["sequence"]})})
-        if update.get("error") is not None:
-            out["errorSealed"] = await seal({"error": update["error"]}, {"t": "result", "task": task})
-        return out
+    async def open_item(self, card, record):
+        """An opened item of an opened card; events, answers and declines must come from a person, logs and rows from the owner."""
+        record = dict(record)
+        sealed = record.pop("sealed")
+        view = {**record, "e2ee": True}
+        try:
+            if record["card"] != card["id"]:
+                e2ee._fail("The item belongs to another card.")
+            if record["kind"] in PERSON_ITEMS and not record["sender"].startswith("h:"):
+                e2ee._fail("Only a person sends this item.")
+            if record["kind"] in OWNER_ITEMS and record["sender"] != card.get("owner"):
+                e2ee._fail("Only the card's owner sends this item.")
+            opened = await self._open_from(sealed, {"t": "item", "card": card["id"], "id": record["id"], "kind": record["kind"], "team": card.get("team")}, record["sender"])
+            try:
+                payload = check_item(record["kind"], {k: v for k, v in opened.items() if k != "v"})
+            except HeraldError:
+                e2ee._fail("Malformed item.")
+            if record["kind"] == "answer" and not answer_fits(card.get("state"), payload):
+                e2ee._fail("The answer does not match the request.")
+            self._learn(payload.get("files", []))
+            return {**view, "payload": payload}
+        except E2eeError as error:
+            return {**view, ("locked" if str(error) == NO_ENTRY else "unverified"): True}
+
+    async def seal_live(self, card, rev, payload):
+        """Seals a live frame's payload: a data patch on state revision `rev`."""
+        s = await self.state()
+        team = self._teams.get(card["id"]) or (self._team(s, card.get("team")) if s.get("ws") is not None else None)
+        return await self._seal(payload, {"t": "live", "card": card["id"], "rev": rev}, team, LIVE_BYTES)
 
     async def open_secret(self, message, field, env, record=None):
         """A secret field's text, or a secret file field's attachments (their keys are learned)."""

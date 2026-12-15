@@ -276,6 +276,11 @@ _CTX = {
     "presence": {"principal": str},
     "subagent": {"principal": str, "key": str},
     "layout": {"principal": str},
+    "decline": {"message": str, "request": str},
+    "card": {"id": "uuid", "kind": str},
+    "item": {"card": "uuid", "id": "uuid", "kind": str},
+    "live": {"card": "uuid", "rev": int},
+    "board": {"principal": str},
 }
 # Fields a `ws_` (team workspace) account's contexts add; forbidden elsewhere.
 _WORKSPACE = {
@@ -288,6 +293,10 @@ _WORKSPACE = {
     "teamkey": {"team": str, "kv": int, "member": str},
     "wskey": {"n": int, "member": str},
     "chat": {"member": str},
+    "decline": {"team": str, "member": str},
+    "card": {"team": str},
+    "item": {"team": str},
+    "live": {"team": str},
 }
 
 

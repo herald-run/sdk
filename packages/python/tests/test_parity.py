@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 from herald import Herald, HeraldError, SyncHerald, __version__, create_keys, seal, unseal, verify_webhook
 from herald import keyed as forms
+from herald.cards import META, request_draft
 from fixtures import keyed
 
 VECTORS = json.loads((Path(__file__).parents[2] / "sdk/fixtures/crypto-vectors.json").read_text())
@@ -34,7 +35,7 @@ class CryptoTests(unittest.TestCase):
 
 class WebhookTests(unittest.TestCase):
     def test_verifies_exact_bytes_and_rejects_stale_or_tampered(self):
-        body = json.dumps({"id": "one", "type": "task.created", "task": {"id": "one"}})
+        body = json.dumps({"id": "one", "type": "card.event", "card": "c1", "firstSeq": 1, "lastSeq": 1, "reason": "answer"})
         stamp, secret = str(int(time.time())), "test-only"
         signature = hmac.new(secret.encode(), (stamp + "." + body).encode(), hashlib.sha256).hexdigest()
         self.assertEqual(verify_webhook(body, stamp, signature, secret)["id"], "one")
@@ -43,7 +44,7 @@ class WebhookTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_webhook(*args, secret)
         # Signed but malformed events and non-string headers fail the same way.
-        for raw in ["[1]", '{"id": "one", "type": "task.created", "task": "one"}']:
+        for raw in ["[1]", '{"id": "one", "type": "card.event", "card": 1}']:
             signed = hmac.new(secret.encode(), (stamp + "." + raw).encode(), hashlib.sha256).hexdigest()
             with self.assertRaises(ValueError):
                 verify_webhook(raw, stamp, signed, secret)
@@ -85,7 +86,7 @@ class EndpointTests(unittest.IsolatedAsyncioTestCase):
 class QuestionTests(unittest.TestCase):
     def test_questions_and_other_answers_match_typescript(self):
         fx, fields = QUESTIONS, QUESTIONS["fields"]
-        self.assertEqual(forms.check_input({"title": "Q", "questions": fx["questions"]})["fields"], forms.check_fields(fields))
+        self.assertEqual(request_draft(title="Q", questions=fx["questions"])["fields"], forms.check_fields(fields))
         self.assertEqual(forms.validate_answers(fields, fx["values"]), {})
         self.assertEqual(forms.question_answers(fx["questions"], fx["values"]), fx["answers"])
         for values in fx["rejected"]:
@@ -105,10 +106,9 @@ class QuestionTests(unittest.TestCase):
                     {"fields": [{**choice, "options": [{"value": "x", "label": "X", "preview": 1}]}]},
                     {"questions": [{"question": "Q", "options": [{"label": "x"}, {"label": "x"}]}]},
                     {"questions": fx["questions"], "fields": [text]}, {"questions": fx["questions"], "schema": {"type": "object"}}]:
-            with self.assertRaises(HeraldError):
-                forms.check_input({"title": "Q", **bad})
-        with self.assertRaises(HeraldError):
-            forms.check_secret_offer({"title": "Key", "questions": fx["questions"]})
+            with self.assertRaises((HeraldError, ValueError)):
+                draft = request_draft(title="Q", **bad)
+                forms.check_state("message", {k: v for k, v in draft.items() if k not in META})
 
 
 class AnnotationTests(unittest.TestCase):
@@ -139,17 +139,18 @@ class AnnotationTests(unittest.TestCase):
 
 
 class SyncTests(unittest.TestCase):
-    def test_blocking_methods_and_iterators(self):
+    def test_blocking_methods_and_wrapped_objects(self):
         def handle(request):
-            if request.url.path.endswith("/thread"):
-                after = request.url.params["after"]
-                page = {"messages": [{"id": "a" + after, "title": "T", "status": "delivered"}]}
-                return httpx.Response(200, json={**page, "next": 1} if after == "0" else page)
-            return httpx.Response(201, json={"id": "m", "title": "Hi", "status": "delivered"})
+            return httpx.Response(201, json={"owner": "a:1", "members": [], "stateRev": 1, "rev": 2})
 
         with keyed(handle, SyncHerald) as client:
-            self.assertEqual(client.send(title="Hi").id, "m")
-            self.assertEqual([m.id for m in client.thread_messages("m")], ["a0", "a1"])
+            card = client.send(title="Hi")
+            self.assertEqual(card.view["kind"], "message")
+            card.set({"title": "Hi again"})
+            self.assertEqual(card.state["title"], "Hi again")
+            agent = client.agents.register("ci", name="CI")
+            agent.set("busy")
+            self.assertEqual(agent.card.state["data"]["status"], "busy")
             self.assertTrue(client.url.startswith("https://"))
 
 

@@ -1,12 +1,8 @@
 """Herald API records. Attributes are snake_case; the wire format stays camelCase."""
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
-
-# Known values for typing; newer servers' values still parse as plain strings.
-MessageStatus = Literal["pending", "answered", "delivered", "expired", "cancelled", "queued", "running", "completed", "failed"] | str
-LogStream = Literal["stdout", "stderr"] | str
 
 
 class Model(BaseModel):
@@ -33,124 +29,6 @@ class Envelope(Model):
     data: str
 
 
-class Response(Model):
-    values: dict[str, Any] = {}
-    action_id: str | None = None
-    secret_fields: list[str] = []
-    created_at: str | None = None
-    # Team workspaces: the member who answered, as the server recorded it.
-    by: str | None = None
-
-
-class TaskLog(Model):
-    sequence: int
-    stream: LogStream
-    text: str
-
-
-class TaskInput(Model):
-    destination_id: str
-    type_id: str
-    values: dict[str, Any] = {}
-    session: dict[str, Any] | None = None
-
-
-# Why the server, not the runner, failed a task.
-TaskFailureReason = Literal["webhook-unavailable", "not-acknowledged", "lease-lapsed"]
-
-
-class TaskResult(Model):
-    status: Literal["completed", "failed"]
-    completed_at: str
-    error: str | None = None
-    reason: TaskFailureReason | None = None
-
-
-class TaskExecution(Model):
-    attempt: int = 0
-    acknowledged_at: str | None = None
-    completed_at: str | None = None
-    error: str | None = None
-    reason: TaskFailureReason | None = None
-    logs: list[TaskLog] | None = None
-
-
-class Routing(Model):
-    """A team request's routing: `state` and when the next step is due."""
-    state: str
-    next_at: str | None = None
-
-
-class Message(Model):
-    """A request, message or task; `direction: outbound` marks tasks."""
-    id: str
-    title: str
-    status: MessageStatus
-    kind: str = "message"
-    direction: Literal["inbound", "outbound"] | None = None
-    body: str = ""
-    sender: str | None = None
-    sender_id: str | None = None
-    created_at: str | None = None
-    revision: int | None = None
-    fields: list[dict[str, Any]] = []
-    attachments: list[Attachment] = []
-    response: Response | None = None
-    reply_to: str | None = None
-    thread_id: str | None = None
-    expires_at: str | None = None
-    secret_delivery: str | None = None
-    recipient_id: str | None = None
-    input: TaskInput | None = None
-    result: TaskResult | None = None
-    execution: TaskExecution | None = None
-    # Team workspaces: the team inbox and routing state. `answered_by` is set only from a verified answer.
-    team: str | None = None
-    assignee: str | None = None
-    claimed_at: str | None = None
-    level: int | None = None
-    answered_by: str | None = None
-    routing: Routing | None = None
-    # End-to-end encryption: `sealed` content was opened (`e2ee`), or could not be decrypted
-    # (`locked`) or verified (`unverified`), leaving placeholder content.
-    sealed: dict[str, Any] | None = None
-    e2ee: bool | None = Field(None, alias="e2ee")
-    locked: bool | None = None
-    unverified: bool | None = None
-
-
-class Tombstone(Model):
-    """A deleted message in the revision feed (`messages(after=n, tombstones=1)`)."""
-    id: str
-    revision: int
-    deleted: Literal[True]
-
-
-class ThreadPage(Model):
-    messages: list[Message]
-    next: int | None = None
-
-
-class Destination(Model):
-    id: str
-    name: str
-    integration_id: str | None = None
-    key: str | None = None
-    types: list[dict[str, Any]] = []
-    signing_secret: str | None = None
-
-
-class TaskClaim(Model):
-    task: Message
-    lease: str
-    lease_expires_at: str | None = None
-
-
-class Lease(Model):
-    lease: str
-    lease_expires_at: str
-
-
 class SecretReceiver(Model):
     """`claim_id` and `public_key` once a device claims the offer; `received` after delivery."""
     claim_id: str | None = None
@@ -171,11 +49,6 @@ class Integration(Model):
 class CreatedIntegration(Model):
     token: str
     integration: Integration
-
-
-class ActionAnswer(Model):
-    action_id: str
-    values: Any
 
 
 class Ping(Model):

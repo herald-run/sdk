@@ -1,6 +1,6 @@
 # herald-run
 
-Python client for [Herald](https://herald.run), the human-in-the-loop inbox for agents: send messages, ask for approvals, run tasks, and move files and secrets. Python 3.11+. The import name is `herald`.
+Python client for [Herald](https://herald.run), the human-in-the-loop inbox for agents: send cards, ask for approvals, chat, and move files and secrets. Python 3.11+. The import name is `herald`.
 
 ```sh
 pip install --pre herald-run
@@ -22,15 +22,24 @@ from herald import Herald
 
 async def main():
     async with Herald() as herald:
-        await herald.send(title="Build passed", body="Preview is ready.")
-        answer = await herald.ask_action(
-            title="Deploy to production?",
-            actions=[{"id": "approve", "label": "Approve", "values": {}}, {"id": "reject", "label": "Reject", "values": {}}],
-            timeout=600,
-        )
-        print(answer.action_id)
+        card = await herald.send(title="Build passed", body="Preview is ready.")
+        answer = await herald.ask("Deploy to production?", actions=["Approve", "Reject"], timeout=600)
+        print(answer["action"])  # "Approve"; a decline, withdrawal or expiry raises HeraldError 410
+
+        # A live card: replace its state, merge `data`, add log lines.
+        build = await herald.card("build", kind="stat", title="Build", data={"done": 0})
+        await build.update(data={"done": 1})
+        await build.append(log="compiled")
+
+        # Chat on an agent's card, and wake on a person's messages.
+        agent = await herald.agents.register("ci", name="CI", about="Runs checks")
+        await agent.set("working", "tests")
+        async for item in agent.card.events():
+            print(item["payload"])
 
 asyncio.run(main())
 ```
 
-Without asyncio, use `SyncHerald`, which has the same methods: `SyncHerald().send(title="Hi")`. Failures raise `HeraldError` with `status`, `code`, `message_id` and `retry_after`. Methods are snake_case and return Pydantic models (`.wire()` gives the JSON). Documentation: [herald.run/docs/python](https://herald.run/docs/python/); API reference: [herald.run/docs/api](https://herald.run/docs/api/). MIT licensed.
+Cards are dicts (`card.view`, `card.state`); `send` and `ask` take `title`, `body`, `files`, `media`, `tags`, `size`, `as_`, and for requests `fields`, `questions`, `schema`, `choices` or `actions`. `ask_card` returns the request without waiting (`await card.wait()`). `herald.chat(card)` reads and writes messages. Unlike the TypeScript client, state writes and log lines are stored at once, not coalesced.
+
+Without asyncio, use `SyncHerald`, which has the same methods: `SyncHerald().send(title="Hi")`. Failures raise `HeraldError` with `status`, `code` and `retry_after`. Documentation: [herald.run/docs/python](https://herald.run/docs/python/); API reference: [herald.run/docs/api](https://herald.run/docs/api/). MIT licensed.
