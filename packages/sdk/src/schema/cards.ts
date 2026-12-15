@@ -305,6 +305,8 @@ export const itemPayloadSchemas = {
 // Wire shapes. The server stores sealed parts opaquely and sees only these fields.
 const uuid = z.string().uuid();
 const iso = z.string().datetime();
+/** An agent of a connection (`sub`), as in `messageSenderSchema.key`. */
+const agentKey = z.string().regex(/^[\w.-]{1,64}$/);
 /** `a:<connection>` for a connection, `h:<account or member>` for a person. */
 export const principalSchema = z.string().regex(/^[ah]:[\w.@-]{1,200}$/);
 const sealedWithin = (bytes: number, recipients = 16) =>
@@ -333,6 +335,8 @@ export const cardCreateSchema = z
     /** Push on create; the default for messages. */
     notify: z.boolean().optional(),
     parent: uuid.optional(),
+    /** The creating connection's agent; people's items on the card wake it. */
+    sub: agentKey.optional(),
     /** Extra members beyond the person and the owner, for group chats. */
     members: z.array(principalSchema).max(64).optional(),
     /** Team workspaces: the team, bound as `ctx.team`. */
@@ -374,10 +378,7 @@ export const itemAppendSchema = z
     kind: z.enum(itemKinds),
     sealed: itemEnvelopeSchema,
     /** The agent of the sending connection. */
-    sub: z
-      .string()
-      .regex(/^[\w.-]{1,64}$/)
-      .optional(),
+    sub: agentKey.optional(),
     replyTo: z.number().int().positive().optional(),
     mentions: z.array(principalSchema).max(64).optional(),
     files: fileIds,
@@ -424,6 +425,8 @@ export interface CardRecord {
   deadline?: string;
   notify: boolean;
   parent?: string;
+  /** The owner's agent that people's items wake. */
+  sub?: string;
   team?: string;
   secret?: boolean;
   secretDelivery?: 'offered' | 'claimed' | 'ready' | 'received';
