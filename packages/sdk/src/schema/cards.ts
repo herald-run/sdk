@@ -336,6 +336,8 @@ const sealedWithin = (bytes: number, recipients = 16) =>
 export const cardEnvelopeSchema = sealedWithin(cardLimits.stateBytes, 128);
 export const itemEnvelopeSchema = sealedWithin(cardLimits.itemBytes, 128);
 export const liveEnvelopeSchema = sealedWithin(cardLimits.liveBytes, 128);
+/** A served item: a team chat item carries up to 3 shared-history wraps past the seal cap. */
+export const servedItemEnvelopeSchema = sealedWithin(cardLimits.itemBytes, 128 + 3);
 /** A team chat's membership version (`ChatHead` in the e2ee module), signed by the owner or a leaver. */
 export const signedChatHeadSchema = z
   .object({
@@ -540,7 +542,7 @@ export interface ItemRecord {
   sender: string;
   sub?: string;
   at: string;
-  sealed: z.infer<typeof itemEnvelopeSchema>;
+  sealed: z.infer<typeof servedItemEnvelopeSchema>;
   replyTo?: number;
   mentions?: string[];
 }

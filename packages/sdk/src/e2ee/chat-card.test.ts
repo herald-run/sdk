@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import * as e2ee from './index';
 import type { KeySet } from './keys';
+import { itemEnvelopeSchema, servedItemEnvelopeSchema } from '../schema/cards';
 
 // Team chat cards: signed heads, per-member recipients and chat contexts.
 const account = 'ws_team';
@@ -195,4 +196,30 @@ it('accepts only a policy the current chain head signed, never below the floor',
   expect(await e2ee.verifyChatPolicy(chain, altered)).toBeUndefined();
   expect(await e2ee.verifyChatPolicy(later, on)).toBeUndefined();
   await expect(e2ee.verifyChatPolicy(chain, on, 4)).rejects.toThrow('rolled back');
+});
+
+it('opens a chat item with up to 3 shared-history wraps past the seal cap', async () => {
+  const { tip } = await verify(await chainOf());
+  const ctx = { t: 'chatitem', account, card: id, id, kind: 'message', head: tip, team, policy: 0 };
+  const own = sets['h:own']!,
+    ann = sets['h:ann']!;
+  const fill = Array.from({ length: 127 }, () => key('h:own'));
+  const sealed = await e2ee.seal({
+    payload: { n: 1 },
+    ctx,
+    signer: own,
+    to: [...fill, key('h:ann')],
+  });
+  const extra = (n: number) => ({ ...sealed, to: [...sealed.to, ...sealed.to.slice(0, n)] });
+  const opener = (env: e2ee.SealedEnvelope) =>
+    e2ee.open(env, {
+      recipients: [ann],
+      signers: () => own.signPub,
+      expect: { t: 'chatitem', account },
+    });
+  await expect(opener(extra(3))).resolves.toMatchObject({ n: 1 });
+  await expect(opener(extra(4))).rejects.toThrow('Too many recipients');
+  expect(servedItemEnvelopeSchema.safeParse(extra(3)).success).toBe(true);
+  expect(servedItemEnvelopeSchema.safeParse(extra(4)).success).toBe(false);
+  expect(itemEnvelopeSchema.safeParse(extra(3)).success).toBe(false);
 });

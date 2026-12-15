@@ -101,6 +101,11 @@ export const recipientCap = (t: string) =>
     : WIDE.includes(t)
       ? MAX_CHAT_RECIPIENTS
       : MAX_RECIPIENTS;
+/** Wraps a server adds to a served chat item per member: one per history sharer. */
+export const MAX_SHARED_WRAPS = 3;
+/** The most recipients a reader accepts: the seal cap, plus shared-history wraps on chat items. */
+export const openCap = (t: string) =>
+  recipientCap(t) + (t === 'chat' || t === 'chatitem' ? MAX_SHARED_WRAPS : 0);
 export function checkCtx(ctx: Ctx, expect?: Expect) {
   if (!ctx || typeof ctx !== 'object' || !Object.hasOwn(CTX, ctx.t)) fail('Unknown context type.');
   const ws = isWorkspace(ctx.account);
@@ -233,6 +238,7 @@ export async function open<T extends Payload = Payload>(
   const signPub = options.signers(env.from) ?? fail('Untrusted signer.');
   await verifySig(env, head, signPub);
   checkCtx(env.ctx, options.expect);
+  if (env.to.length > openCap(env.ctx.t)) fail('Too many recipients.');
   // Shared history can carry one wrap per sharer for the same key: try each until one decrypts.
   const mine = env.to.filter((e) => options.recipients.some((r) => r.kid === e.kid));
   for (const [i, entry] of mine.entries())

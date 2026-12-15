@@ -11,6 +11,8 @@ export {
   idempotencyDigest,
   MAX_CHAT_RECIPIENTS,
   MAX_TEAM_CHAT_RECIPIENTS,
+  MAX_SHARED_WRAPS,
+  openCap,
   recipientCap,
   TEAM_CHAT_CTX,
   threadDigest,
