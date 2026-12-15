@@ -14,9 +14,9 @@ import {
   fileSchema,
   itemSchema,
   ownerItemKinds,
-  panelLimits,
-  panelStateSchemaFor,
-  parsePanelState,
+  cardLimits,
+  cardStateSchemaFor,
+  parseCardState,
   personItemKinds,
   type Attachment,
   type ItemKind,
@@ -24,18 +24,18 @@ import {
   type ItemRecord,
   type ItemView,
   type KeyDirectory,
-  type PanelEvent,
-  type PanelFile,
-  type PanelRecord,
-  type PanelState,
-  type PanelType,
-  type PanelView,
+  type CardEvent,
+  type CardFile,
+  type CardRecord,
+  type CardState,
+  type CardKind,
+  type CardView,
 } from './schema/index.js';
 import { HeraldError } from './http.js';
 import { canon } from './e2ee/canon.js';
 import { hkdf, hmac } from './e2ee/hash.js';
 import { bytesOf, utf8 } from './e2ee/bytes.js';
-/** An attachment with its file key; keyed uploads return one and opened panels carry them. */
+/** An attachment with its file key; keyed uploads return one and opened cards carry them. */
 export type FileAttachment = Attachment & { key?: string };
 type State = {
   directory: KeyDirectory;
@@ -308,10 +308,10 @@ export class KeyedSession {
     return [{ kid: t.kid, box: t.box }, me];
   };
   /** A record's team; `record` loads it when this session has not opened it yet. */
-  async teamOf(id: string, record?: () => Promise<PanelRecord>): Promise<string | undefined> {
+  async teamOf(id: string, record?: () => Promise<CardRecord>): Promise<string | undefined> {
     const s = await this.state();
     if (!s.ws) return undefined;
-    if (!this.#teams.has(id) && record) await this.openPanel(await record());
+    if (!this.#teams.has(id) && record) await this.openCard(await record());
     return this.#teams.get(id) ?? fail('The record has no team.');
   }
   /** Opens `env` if exactly the kid `signer` picks signed it; a new certificate triggers a refetch. */
@@ -345,11 +345,11 @@ export class KeyedSession {
   #learn(files: FileAttachment[] = []) {
     for (const file of files) if (file.key) this.files.set(file.id, file);
   }
-  /** A panel key's keyed digest, which the server stores, and the panel ID derived from it. */
-  async panelKey(key: string): Promise<{ key: string; id: string }> {
+  /** A card key's keyed digest, which the server stores, and the card ID derived from it. */
+  async cardKey(key: string): Promise<{ key: string; id: string }> {
     if (typeof key !== 'string' || !key || key.length > 200)
-      fail('A panel key is 1 to 200 characters.');
-    const secret = await hkdf(bytesOf(this.seed, 32), 'herald/e2ee/v1 panel');
+      fail('A card key is 1 to 200 characters.');
+    const secret = await hkdf(bytesOf(this.seed, 32), 'herald/e2ee/v1 card');
     const digest = await hmac(secret, utf8(canon({ key })));
     const raw = (await hmac(secret, utf8('id'), digest)).slice(0, 16);
     raw[6] = (raw[6]! & 0x0f) | 0x80; // UUID version 8
@@ -361,7 +361,7 @@ export class KeyedSession {
     );
     return { key: e2ee.b64u.encode(digest), id: id.join('-') };
   }
-  /** The signing key of a panel member principal, if it may sign for the envelope's team. */
+  /** The signing key of a card member principal, if it may sign for the envelope's team. */
   #signKey(
     s: State,
     principal: string,
@@ -383,7 +383,7 @@ export class KeyedSession {
       ? { kid: member.kid, sign: member.identity }
       : undefined;
   }
-  /** Opens `env` if the panel member `principal` signed it; a new key triggers one refetch. */
+  /** Opens `env` if the card member `principal` signed it; a new key triggers one refetch. */
   async #openFrom<T extends Payload>(
     env: SealedEnvelope,
     expect: Record<string, string | number | undefined> & { t: string },
@@ -401,7 +401,7 @@ export class KeyedSession {
     });
   }
   /** Files with their keys: given keys, else keys this session uploaded or opened. */
-  fileKeys(files: FileAttachment[] = []): PanelFile[] {
+  fileKeys(files: FileAttachment[] = []): CardFile[] {
     return files.map((file) => {
       const known = { ...this.files.get(file.id), ...file };
       if (!known.key) fail(`File ${file.id} was not uploaded by this keyed client.`);
@@ -424,48 +424,48 @@ export class KeyedSession {
       to: this.#to(s, team),
     });
   };
-  /** Checks a state against its type and adds the keys of its files; 400 when it does not fit. */
-  panelState(type: PanelType, input: unknown): PanelState {
+  /** Checks a state against its kind and adds the keys of its files; 400 when it does not fit. */
+  cardState(kind: CardKind, input: unknown): CardState {
     try {
-      const raw = input as PanelState;
-      return parsePanelState(type, raw?.files ? { ...raw, files: this.fileKeys(raw.files) } : raw);
+      const raw = input as CardState;
+      return parseCardState(kind, raw?.files ? { ...raw, files: this.fileKeys(raw.files) } : raw);
     } catch (error) {
       if (error instanceof E2eeError) throw error;
       throw new HeraldError((error as Error).message, 400);
     }
   }
   /**
-   * Seals a panel's state (`ctx.t = "panel"`) after checking it against its type. `team` is an ID
-   * or slug; a new panel takes the connection's default team.
+   * Seals a card's state (`ctx.t = "card"`) after checking it against its kind. `team` is an ID
+   * or slug; a new card takes the connection's default team.
    */
-  async sealPanel(
-    panel: { id: string; type: PanelType; team?: string },
+  async sealCard(
+    card: { id: string; kind: CardKind; team?: string },
     input: unknown,
-  ): Promise<{ sealed: SealedEnvelope; files: string[]; team?: string; state: PanelState }> {
+  ): Promise<{ sealed: SealedEnvelope; files: string[]; team?: string; state: CardState }> {
     const s = await this.state();
-    const state = this.panelState(panel.type, input);
-    const team = this.#teams.get(panel.id) ?? this.#team(s, panel.team);
-    if (team) this.#teams.set(panel.id, team);
-    const ctx = { t: 'panel', id: panel.id, type: panel.type };
-    const sealed = await this.#seal(s, state, ctx, team, panelLimits.stateBytes);
+    const state = this.cardState(card.kind, input);
+    const team = this.#teams.get(card.id) ?? this.#team(s, card.team);
+    if (team) this.#teams.set(card.id, team);
+    const ctx = { t: 'card', id: card.id, kind: card.kind };
+    const sealed = await this.#seal(s, state, ctx, team, cardLimits.stateBytes);
     return { sealed, files: (state.files || []).map((f) => f.id), team, state };
   }
   /**
-   * Opens a panel record: its state is checked against the type and its owner's signature.
+   * Opens a card record: its state is checked against the kind and its owner's signature.
    * Failures leave `state` out and flag the view `locked` or `unverified`.
    */
-  async openPanel(record: PanelRecord): Promise<PanelView> {
+  async openCard(record: CardRecord): Promise<CardView> {
     const { state, ...meta } = record;
-    const view: PanelView = { ...meta, e2ee: true };
+    const view: CardView = { ...meta, e2ee: true };
     try {
       const { ws, mine } = await this.state();
-      if (!state) fail('The panel has no sealed state.');
+      if (!state) fail('The card has no sealed state.');
       if (ws && !mine!.teams.includes(record.team as string))
-        fail('The panel is outside the teams this connection is certified for.');
-      const expect = { t: 'panel', id: record.id, type: record.type, team: record.team };
+        fail('The card is outside the teams this connection is certified for.');
+      const expect = { t: 'card', id: record.id, kind: record.kind, team: record.team };
       const opened = await this.#openFrom(state!, expect, record.owner);
-      const parsed = panelStateSchemaFor(record.type).safeParse(opened);
-      if (!parsed.success) fail('Malformed panel state.');
+      const parsed = cardStateSchemaFor(record.kind).safeParse(opened);
+      if (!parsed.success) fail('Malformed card state.');
       this.#learn(parsed.data!.files);
       if (ws) this.#teams.set(record.id, record.team!);
       return { ...view, state: parsed.data };
@@ -474,9 +474,9 @@ export class KeyedSession {
       return { ...view, [error.message === NO_ENTRY ? 'locked' : 'unverified']: true };
     }
   }
-  /** Seals an item for a panel this session opened or created (`ctx.t = "item"`). */
+  /** Seals an item for a card this session opened or created (`ctx.t = "item"`). */
   async sealItem(
-    panel: { id: string; type: PanelType; team?: string },
+    card: { id: string; kind: CardKind; team?: string },
     kind: ItemKind,
     payload: Payload,
     id: string = crypto.randomUUID(),
@@ -488,39 +488,39 @@ export class KeyedSession {
       : payload;
     const parsed = schema.safeParse(withFiles);
     if (!parsed.success) throw new HeraldError(z.prettifyError(parsed.error), 400);
-    const team = this.#teams.get(panel.id) ?? (s.ws ? this.#team(s, panel.team) : undefined);
-    const ctx = { t: 'item', panel: panel.id, id, kind };
-    const sealed = await this.#seal(s, parsed.data as Payload, ctx, team, panelLimits.itemBytes);
-    const files = ((parsed.data as { files?: PanelFile[] }).files || []).map((f) => f.id);
+    const team = this.#teams.get(card.id) ?? (s.ws ? this.#team(s, card.team) : undefined);
+    const ctx = { t: 'item', card: card.id, id, kind };
+    const sealed = await this.#seal(s, parsed.data as Payload, ctx, team, cardLimits.itemBytes);
+    const files = ((parsed.data as { files?: CardFile[] }).files || []).map((f) => f.id);
     return { id, kind, sealed, files };
   }
   /**
-   * Opens an item of an opened panel. Events, answers and declines must come from a person, logs
-   * and rows from the panel's owner; an answer must fit the request it answers.
+   * Opens an item of an opened card. Events, answers and declines must come from a person, logs
+   * and rows from the card's owner; an answer must fit the request it answers.
    */
-  async openItem(panel: PanelView, record: ItemRecord): Promise<ItemView> {
+  async openItem(card: CardView, record: ItemRecord): Promise<ItemView> {
     const { sealed, ...meta } = record;
     const view: ItemView = { ...meta, e2ee: true };
     try {
-      if (record.panel !== panel.id) fail('The item belongs to another panel.');
+      if (record.card !== card.id) fail('The item belongs to another card.');
       if (personItemKinds.includes(record.kind) && !record.sender.startsWith('h:'))
         fail('Only a person sends this item.');
-      if (ownerItemKinds.includes(record.kind) && record.sender !== panel.owner)
-        fail("Only the panel's owner sends this item.");
+      if (ownerItemKinds.includes(record.kind) && record.sender !== card.owner)
+        fail("Only the card's owner sends this item.");
       const expect = {
         t: 'item',
-        panel: panel.id,
+        card: card.id,
         id: record.id,
         kind: record.kind,
-        team: panel.team,
+        team: card.team,
       };
       const opened = await this.#openFrom(sealed, expect, record.sender);
       const parsed = itemSchema(record.kind).safeParse(opened);
       if (!parsed.success) fail('Malformed item.');
       const payload = parsed.data as ItemPayload;
-      if (record.kind === 'answer' && !fits(panel.state, payload as PanelEvent))
+      if (record.kind === 'answer' && !fits(card.state, payload as CardEvent))
         fail('The answer does not match the request.');
-      this.#learn((payload as { files?: PanelFile[] }).files);
+      this.#learn((payload as { files?: CardFile[] }).files);
       return { ...view, payload };
     } catch (error) {
       if (!(error instanceof E2eeError)) throw error;
@@ -528,14 +528,14 @@ export class KeyedSession {
     }
   }
   /** Seals a live frame's payload: a data patch on state revision `rev`, or presence. */
-  async sealLive(panel: { id: string; team?: string }, rev: number, payload: Payload) {
+  async sealLive(card: { id: string; team?: string }, rev: number, payload: Payload) {
     const s = await this.state();
-    const team = this.#teams.get(panel.id) ?? (s.ws ? this.#team(s, panel.team) : undefined);
-    return this.#seal(s, payload, { t: 'live', panel: panel.id, rev }, team, panelLimits.liveBytes);
+    const team = this.#teams.get(card.id) ?? (s.ws ? this.#team(s, card.team) : undefined);
+    return this.#seal(s, payload, { t: 'live', card: card.id, rev }, team, cardLimits.liveBytes);
   }
-  /** Opens a live frame from panel member `from`. */
-  openLive(panel: PanelView, frame: { from: string; rev?: number; sealed: SealedEnvelope }) {
-    const expect = { t: 'live', panel: panel.id, rev: frame.rev ?? 0, team: panel.team };
+  /** Opens a live frame from card member `from`. */
+  openLive(card: CardView, frame: { from: string; rev?: number; sealed: SealedEnvelope }) {
+    const expect = { t: 'live', card: card.id, rev: frame.rev ?? 0, team: card.team };
     return this.#openFrom(frame.sealed, expect, frame.from);
   }
   /** A secret field's text, or a secret file field's attachments (their keys are learned). */
@@ -543,7 +543,7 @@ export class KeyedSession {
     message: string,
     field: string,
     env: SealedEnvelope,
-    record?: () => Promise<PanelRecord>,
+    record?: () => Promise<CardRecord>,
   ): Promise<string | FileAttachment[]> {
     const expect = { t: 'secret', message, field, team: await this.teamOf(message, record) };
     const { value, files } = await this.#open(env, expect, KeyedSession.#identity);
@@ -556,7 +556,7 @@ export class KeyedSession {
   /** Checks that the account identity signed a claimed secret receiver's one-time key. */
   async checkReceiver<
     R extends { claimId?: string; publicKey?: unknown; sig?: string; member?: string },
-  >(message: string, receiver: R, record?: () => Promise<PanelRecord>): Promise<R> {
+  >(message: string, receiver: R, record?: () => Promise<CardRecord>): Promise<R> {
     if (!receiver.claimId || !receiver.publicKey) return receiver;
     if (!receiver.sig) fail('The secret receiver is not signed by the account.');
     const { identity, ws } = await this.state();

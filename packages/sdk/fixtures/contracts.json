@@ -14,12 +14,12 @@
       "name": "get-missing",
       "request": {
         "method": "GET",
-        "path": "/api/v1/panels/00000000-0000-4000-8000-000000000000"
+        "path": "/api/v1/cards/00000000-0000-4000-8000-000000000000"
       },
       "response": {
         "status": 404,
         "body": {
-          "error": "Panel not found."
+          "error": "Card not found."
         }
       }
     },
@@ -262,17 +262,17 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels",
+          "path": "/api/v1/cards",
           "body": {
             "id": "00000000-0000-4000-8000-000000000004",
-            "type": "message",
+            "kind": "message",
             "files": ["00000000-0000-4000-8000-000000000003"],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000004",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -280,17 +280,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK0-MZD3KvGJYA0jkCKXTnbg"
+                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK1gBfdrIjTctTTl1x2sMck3"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W7BDzeE3cahEKZhFyfC2UGj"
+                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W4qxHMrvGquEeolLbgCg2z4"
                 }
               ],
               "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRILoeKWKO1uJyaiTdbauZmKlj86Vtn2-FxllXQs6QXYnKAWcvoXefHI-iJgW59a6R8SQkQdGFnvCRwGVDh6145LEjuaNBNdLqBuWyZOBGG6Qd02a1bIVH1hIrVq1n8AuY1954NDeI-NpAcm0ATl5stm7yQry5EFOjp2ijP9T4Y8keS7iU-2IIDGeKtuqRYnk_gd659CbKpvj2xvw4L3nNAYbU8bjU76JAX4GcG1YdQLcTANDim7uvQ8C8mTT7K-csdgDDKt_3y_yM9v4p1kH2B1PTLSZvSrzo1Q7",
-              "sig": "odYx1gv-tKHnepPBA8EckAWcvTKUG0CFEd1Mezy_QRkp4IeglB9iSrELAhJZkYRnzqA00aXr4cpeudbrDfijBg"
+              "ct": "00bdOphrzDe9WJMkLDHgRILoeKWKO1uJyaiTdbauZmKlj86Vtn2-FxllXQs6QXYnKAWcvoXefHI-iJgW59a6R8SQkQdGFnvCRwGVDh6145LEjuaNBNdLqBuWyZOBGG6Qd02a1bIVH1hIrVq1n8AuY1954NDeI-NpAcm0ATl5stm7yQry5EFOjp2ijP9T4Y8keS7iU-2IIDGeKtuqRYnk_gd659CbKpvj2xvw4L3nNAYbU8bjU76JAX4GcG1YdQLcTANDim7uvQ8C8mTT7K-csdgDDKt_3y_yM9v-iyEoCQR-VMNJLCcH-gX6",
+              "sig": "0rfkkIQefDhqkroweiwA4tX4aIZu4VC0PLeIdPjh5Z_BH5791ff52exnmySH9r3f8fGLMinxzkL-zbjU39G8Bw"
             }
           }
         },
@@ -328,13 +328,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000004",
-            "type": "message",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000004",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -342,17 +342,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "FezBfSul5lkSN5HrCwO2kTkLtTRiR9SQeaiynVdJq0w",
-                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK0-MZD3KvGJYA0jkCKXTnbg"
+                  "key": "fFXw-DdzUoBcztsbugC9_gb4WvWne4vH3kSbMsN9nK1gBfdrIjTctTTl1x2sMck3"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "WXS397Hzmx-aOCXrihG2DARKTr_HX2DZSBQpsXLtEHg",
-                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W7BDzeE3cahEKZhFyfC2UGj"
+                  "key": "6eYKqQq45Iei6FXPCPIAIoQLm60zplK3AS7zmiYY2W4qxHMrvGquEeolLbgCg2z4"
                 }
               ],
               "iv": "eqLyMOUkyNDeTUYA",
-              "ct": "00bdOphrzDe9WJMkLDHgRILoeKWKO1uJyaiTdbauZmKlj86Vtn2-FxllXQs6QXYnKAWcvoXefHI-iJgW59a6R8SQkQdGFnvCRwGVDh6145LEjuaNBNdLqBuWyZOBGG6Qd02a1bIVH1hIrVq1n8AuY1954NDeI-NpAcm0ATl5stm7yQry5EFOjp2ijP9T4Y8keS7iU-2IIDGeKtuqRYnk_gd659CbKpvj2xvw4L3nNAYbU8bjU76JAX4GcG1YdQLcTANDim7uvQ8C8mTT7K-csdgDDKt_3y_yM9v4p1kH2B1PTLSZvSrzo1Q7",
-              "sig": "odYx1gv-tKHnepPBA8EckAWcvTKUG0CFEd1Mezy_QRkp4IeglB9iSrELAhJZkYRnzqA00aXr4cpeudbrDfijBg"
+              "ct": "00bdOphrzDe9WJMkLDHgRILoeKWKO1uJyaiTdbauZmKlj86Vtn2-FxllXQs6QXYnKAWcvoXefHI-iJgW59a6R8SQkQdGFnvCRwGVDh6145LEjuaNBNdLqBuWyZOBGG6Qd02a1bIVH1hIrVq1n8AuY1954NDeI-NpAcm0ATl5stm7yQry5EFOjp2ijP9T4Y8keS7iU-2IIDGeKtuqRYnk_gd659CbKpvj2xvw4L3nNAYbU8bjU76JAX4GcG1YdQLcTANDim7uvQ8C8mTT7K-csdgDDKt_3y_yM9v-iyEoCQR-VMNJLCcH-gX6",
+              "sig": "0rfkkIQefDhqkroweiwA4tX4aIZu4VC0PLeIdPjh5Z_BH5791ff52exnmySH9r3f8fGLMinxzkL-zbjU39G8Bw"
             }
           }
         },
@@ -371,7 +371,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000004",
-          "type": "message",
+          "kind": "message",
           "e2ee": true,
           "state": {
             "title": "Report",
@@ -405,19 +405,19 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels",
+          "path": "/api/v1/cards",
           "body": {
             "id": "00000000-0000-4000-8000-000000000008",
-            "type": "request",
+            "kind": "message",
             "status": "open",
             "deadline": "2030-01-01T00:10:00.000Z",
             "files": [],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000008",
-                "type": "request",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -425,17 +425,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECTw8jI6HXb3cULlLrE4OyJI"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJS-7uVZHsr_OxYMj80-67qx"
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
-              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
+              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
             }
           }
         },
@@ -471,13 +471,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000008",
-            "type": "request",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000008",
-                "type": "request",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -485,17 +485,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECTw8jI6HXb3cULlLrE4OyJI"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJS-7uVZHsr_OxYMj80-67qx"
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
-              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
+              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
             },
             "status": "open",
             "deadline": "2030-01-01T00:10:00.000Z"
@@ -516,7 +516,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000008",
-          "type": "request",
+          "kind": "message",
           "status": "open",
           "deadline": "2030-01-01T00:10:00.000Z",
           "e2ee": true,
@@ -538,7 +538,7 @@
         "name": "get",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000008"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000008"
         },
         "response": {
           "status": 200,
@@ -557,13 +557,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000008",
-            "type": "request",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000008",
-                "type": "request",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -571,17 +571,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECTw8jI6HXb3cULlLrE4OyJI"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJS-7uVZHsr_OxYMj80-67qx"
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
-              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
+              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
             },
             "status": "answered",
             "deadline": "2030-01-01T00:10:00.000Z"
@@ -602,7 +602,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000008",
-          "type": "request",
+          "kind": "message",
           "status": "answered",
           "deadline": "2030-01-01T00:10:00.000Z",
           "e2ee": true,
@@ -624,14 +624,14 @@
         "name": "items",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000008/items?after=0"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000008/items?after=0"
         },
         "response": {
           "status": 200,
           "body": {
             "items": [
               {
-                "panel": "00000000-0000-4000-8000-000000000008",
+                "card": "00000000-0000-4000-8000-000000000008",
                 "seq": 1,
                 "id": "00000000-0000-4000-8000-000000000015",
                 "kind": "answer",
@@ -641,7 +641,7 @@
                   "v": 1,
                   "ctx": {
                     "t": "item",
-                    "panel": "00000000-0000-4000-8000-000000000008",
+                    "card": "00000000-0000-4000-8000-000000000008",
                     "id": "00000000-0000-4000-8000-000000000015",
                     "kind": "answer",
                     "account": "acct-contracts"
@@ -651,21 +651,21 @@
                     {
                       "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                       "enc": "0qPrZypTMP4Rh1TEZDT8U-W4V4n6OlCPnbgf38J4DCw",
-                      "key": "FT5JBiWyHIFEkz0xVzB3dao6tPl4TZmw8ro051u7pALjjEQ1UFYDbjFw4I12wUjO"
+                      "key": "FT5JBiWyHIFEkz0xVzB3dao6tPl4TZmw8ro051u7pAJSr2SsFD5Rspm93SpaM5eB"
                     },
                     {
                       "kid": "UTC9R7VS01CHnRZxyd6YWw",
                       "enc": "9jl2WsSxQwMb4yd-TBMfhTkcaP7BS7_vn7_rErW04Qk",
-                      "key": "_S07dMlV-QCkJ_RJY9mSgFAflcSZVje-AGDUO33GWdzm06CV375g-wAG-WtOwi5t"
+                      "key": "_S07dMlV-QCkJ_RJY9mSgFAflcSZVje-AGDUO33GWdwgoTueYh_ovGrfoqFfk-GA"
                     }
                   ],
                   "iv": "Qv1i-lQjp-uCf6wD",
-                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdXNtiWx33wTtqO-95sbYwnmbA",
-                  "sig": "L3lJLbzK77iWgQV660UlkQI5ooBAycHreoBLa6XDD9Or4WjgXLJE71MK0z1m2cdEgjWJUwtSSJK8A0yAs5JXDw"
+                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdXNFQVHhslLM40BMAVh_IIOVw",
+                  "sig": "vSRpLdKZGFYnveJdjVRGyNvW2GsdtIXHEJrCd_zG-_ersRXUoB6GG7pAsDoJD5KKOZMzdWsrr54LcZYYo2wnCg"
                 }
               },
               {
-                "panel": "00000000-0000-4000-8000-000000000008",
+                "card": "00000000-0000-4000-8000-000000000008",
                 "seq": 2,
                 "id": "00000000-0000-4000-8000-000000000016",
                 "kind": "answer",
@@ -675,7 +675,7 @@
                   "v": 1,
                   "ctx": {
                     "t": "item",
-                    "panel": "00000000-0000-4000-8000-000000000008",
+                    "card": "00000000-0000-4000-8000-000000000008",
                     "id": "00000000-0000-4000-8000-000000000016",
                     "kind": "answer",
                     "account": "acct-contracts"
@@ -685,17 +685,17 @@
                     {
                       "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                       "enc": "DyIaMZz9Tqd6vpoeNRhChlFJTffnWKL4I5Y5BI4bLCk",
-                      "key": "U7VJixSVAEtEAHlAyY-q3FCk0pwmG20gGDdoZwLmnWlAlshpKbf6VQfwqYhlCx4R"
+                      "key": "U7VJixSVAEtEAHlAyY-q3FCk0pwmG20gGDdoZwLmnWlHpH9cv8FrS8Uw5r8KZ7t1"
                     },
                     {
                       "kid": "UTC9R7VS01CHnRZxyd6YWw",
                       "enc": "5vbHBlmOm-hkmFxNULx43OITrEVdwBFU0XS-vCCLVwQ",
-                      "key": "mDjGU8gaUNVqvZaG3oBB2PGSgza1mW9vKsZMmUe6vADxThssXQUYLMm6bVkdC42-"
+                      "key": "mDjGU8gaUNVqvZaG3oBB2PGSgza1mW9vKsZMmUe6vAAL0xdaO317wK2XJ9YU4rLv"
                     }
                   ],
                   "iv": "01hgt2CgTsPzXHE9",
-                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDXWsvDWqtjhoy6J8_Tc4mb5vA",
-                  "sig": "aTyIaVJYuJLzxQLMqSU9li2GXskzVH_h-1lE5U4aRFG_4JoIh6AysvJB4Ecl84YAJAgYwykQbu3DbgwBncMcDg"
+                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDXWfjqwZG06FXk2lJbsx1zQtw",
+                  "sig": "sK8aMV06inDO0seh4kLvAODLBzaPs-aXMf6cmp0_xb0bEYKTMdDhKgOFu-8_g328EsvnpS6iAC-zqqFWzqTWDQ"
                 }
               }
             ]
@@ -703,7 +703,7 @@
         },
         "result": [
           {
-            "panel": "00000000-0000-4000-8000-000000000008",
+            "card": "00000000-0000-4000-8000-000000000008",
             "seq": 1,
             "id": "00000000-0000-4000-8000-000000000015",
             "kind": "answer",
@@ -718,7 +718,7 @@
             }
           },
           {
-            "panel": "00000000-0000-4000-8000-000000000008",
+            "card": "00000000-0000-4000-8000-000000000008",
             "seq": 2,
             "id": "00000000-0000-4000-8000-000000000016",
             "kind": "answer",
@@ -733,7 +733,7 @@
         "name": "get-tampered",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000005"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000005"
         },
         "response": {
           "status": 200,
@@ -752,13 +752,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000005",
-            "type": "message",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000005",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -766,17 +766,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "ljukFCaQwZEnHRuWmaE2PX30JZlMB6Nby3SZvtmv6SY",
-                  "key": "DNHOz75Zp060ScuOOPqskNSgu_0DVr45kUMVvVlDw8Ud21B8-VXfCZl2YpvOPWG-"
+                  "key": "DNHOz75Zp060ScuOOPqskNSgu_0DVr45kUMVvVlDw8WJHpPlMjrWJCU7NSb9vh2k"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "ymWZCwG2AYwQa7Wu9FMyewyfXu47k5YIUfv95RJxm2A",
-                  "key": "IL-TWykJ3wwjOyjow8JRh9YB2bwPzwRhM1MlACgHcWLEANChJJ-wa1XUGYJ2Jjwh"
+                  "key": "IL-TWykJ3wwjOyjow8JRh9YB2bwPzwRhM1MlACgHcWLUav0MqjuVbqJm0JEmB-hg"
                 }
               ],
               "iv": "_BNgrVG44y8kXciS",
-              "ct": "Dhd55729JzcjZnNbjDWUCjddReq0VBAPuBXxsEB19LYL9EuBQbz_4qMByuTIpg9dOpW2iPRXlNHRXhRF5BP6bhVwK5D-ion7FHlrwRyNA6aoOrNZuDEcOUbNppxwoJSbOgj3Z4gXQ_PR5wLjfS17YeIC9BjxLJGujQFUMxl-gS35oUqtD3kfEBsmTTxSnw9n18y0G-WIfd1VJt421HTfrqtwc47BD4B1-okaIs6h7C-VqoipLQNxhTr4kZZQyNyhI_D2H-UgzAgFeMm7Ds6gfZmURvHuNo4SOOgU9SEgFjF5zlPCkb67R9Xm",
-              "sig": "8E6MReI1HaQr7YGlU7cylYA4CpVnZvSVbIiv1uR4iXPU0HIR9awDGeH3kQmW4q9Bzehq9YLOu-CbotRmf8L3Cg"
+              "ct": "Dhd55729JzcjZnNbjDWUCjddReq0VBAPuBXxsEB19LYL9EuBQbz_4qMByuTIpg9dOpW2iPRXlNHRXhRF5BP6bhVwK5D-ion7FHlrwRyNA6aoOrNZuDEcOUbNppxwoJSbOgj3Z4gXQ_PR5wLjfS17YeIC9BjxLJGujQFUMxl-gS35oUqtD3kfEBsmTTxSnw9n18y0G-WIfd1VJt421HTfrqtwc47BD4B1-okaIs6h7C-VqoipLQNxhTr4kZZQyNyhI_D2H-UgzAgFeMm7Ds6gfZmURvHuNo4SOOjFMqBhteNQqvpn7boOtQ7r",
+              "sig": "6oV5qbdgnpKxo3Grj3L1GDXtDEFacNPdrpY_h91TsZm5MpGbG_dPMOYVAqIPDiztgHqRO1Vef7Pjo6qX4aBqBw"
             }
           }
         },
@@ -795,7 +795,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000005",
-          "type": "message",
+          "kind": "message",
           "e2ee": true,
           "unverified": true
         }
@@ -804,7 +804,7 @@
         "name": "get-locked",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000006"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000006"
         },
         "response": {
           "status": 200,
@@ -823,13 +823,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000006",
-            "type": "message",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000006",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "AsGD3qA34ObS8dKuSKNAZw",
@@ -837,17 +837,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "dKwhTyFYCV5ZYXye1YABvcCTaj6U08MqNOVBPvCwqAA",
-                  "key": "ZyFCpKA8GD0APPZq_HybxkY54hJz6j2TOE6230djuBl3KcCt_tjSWhfVCnXPFHPd"
+                  "key": "ZyFCpKA8GD0APPZq_HybxkY54hJz6j2TOE6230djuBnrSh9uNk-TLGZAYDMPDJNL"
                 },
                 {
                   "kid": "AsGD3qA34ObS8dKuSKNAZw",
                   "enc": "uPhxIdFpoDdIZyiGTlkcjEe_DZgQiV65znA-GtMJmk0",
-                  "key": "rcUoMhfqZYh_XEruO1seDSfiBpsQMvz6GFXSiM4feYJ7URaNZy0I_ONWMrRlOecM"
+                  "key": "rcUoMhfqZYh_XEruO1seDSfiBpsQMvz6GFXSiM4feYL2NBAJQNPuI9w5vvyev9ZZ"
                 }
               ],
               "iv": "uQzqFKm3yiWYIdkf",
-              "ct": "EO65GgLvbnT6tIspM0a4s1dlzDWXyCn1uMbVToVPxwjpmh9msOWBoUTqGN1V0HIcpouht3NxIq7reXxgZl2cZ7Qnxcvi8IPvw1gwTzMsn2yquwt0DnXqkddp0DJUG3u3bwG40sX8icCutuJOhrNKYX-PofQ3QvSBzmKF5u3PhPwowmQl-c3CQ9CvdTH3KLVR93-Rb4T4AL4x-FAK6d0LrCYS5Vn21mWNNF5RxXC9ALRMk3YBxh4pZjqepbTrhUcDqXnuUpT-FHCeXIrJH6wqZhmmzyt2lAXIqwSQKBT7zcDpqEuoksXFI56E",
-              "sig": "wFxKE1kkcgxsREzAOM3uMcw05l-lDHdG5zFTeKQIiRH4BhMJBw1RoTwx7IJcpf9H4RzvX0s6mMTftvzyyHezDQ"
+              "ct": "EO65GgLvbnT6tIspM0a4s1dlzDWXyCn1uMbVToVPxwjpmh9msOWBoUTqGN1V0HIcpouht3NxIq7reXxgZl2cZ7Qnxcvi8IPvw1gwTzMsn2yquwt0DnXqkddp0DJUG3u3bwG40sX8icCutuJOhrNKYX-PofQ3QvSBzmKF5u3PhPwowmQl-c3CQ9CvdTH3KLVR93-Rb4T4AL4x-FAK6d0LrCYS5Vn21mWNNF5RxXC9ALRMk3YBxh4pZjqepbTrhUcDqXnuUpT-FHCeXIrJH6wqZhmmzyt2lAXIqwRwoSBYdJKZTJXHbcU7uSbG",
+              "sig": "EBKoBdIsmbxW6zLN5_OP_J3LLsOY-HUd3fTAmQ-Wa0lBEucD-ZUNtA4yfkcWjbCLYZHYBUxmbPNikA5LSBjKBQ"
             }
           }
         },
@@ -866,7 +866,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000006",
-          "type": "message",
+          "kind": "message",
           "e2ee": true,
           "locked": true
         }
@@ -875,7 +875,7 @@
         "name": "get-replayed",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000012"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000012"
         },
         "response": {
           "status": 200,
@@ -894,13 +894,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000012",
-            "type": "request",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000008",
-                "type": "request",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -908,17 +908,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "5RT4Wns8JoddDEcIbAq6DqM9cx_k5Eu9BJahTpNMDG0",
-                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECSFTOjK4whaFMvY46zQIRRn"
+                  "key": "_W-bMeut78mQfOzkzLkI-1XbKniQV1BRYNV_DiwsECTw8jI6HXb3cULlLrE4OyJI"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "b_vkeePqYM2zffIIImdnTphZB5J-OeNP5H4QsF--eDw",
-                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJRjrIS6qv9Fb0BgR0R2ks-c"
+                  "key": "apEWB7Uj3BsLtxhZo_P8seBKAmdUTUmjOL2h2tWoOJS-7uVZHsr_OxYMj80-67qx"
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmmE8PIwPz95g-Bll3Ej2s5g",
-              "sig": "mEmdcroTIu89o9gJ5i37XqVNR61W6Qp68rVhT-4M92i8rgUO8xx0S15Tnw4XncifD099U4Hu23bmUKyDL4h5Dw"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
+              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
             },
             "status": "open",
             "deadline": "2030-01-01T00:10:00.000Z"
@@ -939,7 +939,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000012",
-          "type": "request",
+          "kind": "message",
           "status": "open",
           "deadline": "2030-01-01T00:10:00.000Z",
           "e2ee": true,
@@ -950,7 +950,7 @@
         "name": "get-unsealed",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000013"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000013"
         },
         "response": {
           "status": 200,
@@ -969,7 +969,7 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000013",
-            "type": "message"
+            "kind": "message"
           }
         },
         "result": {
@@ -987,7 +987,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000013",
-          "type": "message",
+          "kind": "message",
           "e2ee": true,
           "unverified": true
         }
@@ -1007,18 +1007,18 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels",
+          "path": "/api/v1/cards",
           "body": {
             "id": "00000000-0000-4000-8000-000000000007",
-            "type": "request",
+            "kind": "message",
             "status": "open",
             "files": [],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000007",
-                "type": "request",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -1026,17 +1026,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                  "key": "_j04fKFI-3xNpDYdlwtFyWqHTnabRLdmtwGaiuWoqjfCqsLA1vOrKcpyNgNQX3pI"
+                  "key": "_j04fKFI-3xNpDYdlwtFyWqHTnabRLdmtwGaiuWoqjdgFfOs_f-WaKJ8KvzZrApp"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "Td1PFJeMJYBpQU1UihkuOKHmrzbAd87EZ81bubMhpUg",
-                  "key": "APE5uO8IfCQ3x77y1kDncjzbgcLmCdZQZWqx_Jp_9iOwhBzPdjG_5h5geXkkk_-7"
+                  "key": "APE5uO8IfCQ3x77y1kDncjzbgcLmCdZQZWqx_Jp_9iPmktaa4R3NUrpB-0lDNDN5"
                 }
               ],
               "iv": "LGVfyGM5p2oa8vFG",
-              "ct": "0N0L6aOYBhOr8byH9BMCDNj6P8eyzAzylpQuoMuTieNjR7BkHwcPiX2h4_DiPqnuoTj9iGuR3UQD4yWpm-Yx9SUyULN3S8BTrFSQblChS53C5Wve5OZGDZ-MdOZpIPZonRSWGNgAJIyTh4xqiEKvSUnWjzmGgF1NKK0adYSIpIrE6Lw",
-              "sig": "t0csmmkge41ptV0vIT6p2kMtwdmdKy7tUD5dqnBQBMKpFuVEbikJD7QyPlLE7bdioGCoRMkMdEhdrOIgmakCCw"
+              "ct": "0N0L6aOYBhOr8byH9BMCDNj6P8eyzAzylpQuoMuTieNjR7BkHwcPiX2h4_DiPqnuoTj9iGuR3UQD4yWpm-Yx9SUyULN3S8BTrFSQblChS53C5Wve5OZGDZ-MdOZpIPZonRSWGNgAJIyTh4xqiEKvSUnWj_vkt_lXShfwbzXv3iPVS38",
+              "sig": "Y29r4x-0weqj3-XPsk-JKQ0azdog-2FcbRAnKZcN2yZJwDqVp8E3ZL6JHE5ypyA2l08L79mzQlUxuxZ7vgscAA"
             }
           }
         },
@@ -1072,13 +1072,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000007",
-            "type": "request",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000007",
-                "type": "request",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -1086,17 +1086,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "rnRJyiJBWJj5HVZHxQUB9pm490s3gR2maGoCpqAdXlA",
-                  "key": "_j04fKFI-3xNpDYdlwtFyWqHTnabRLdmtwGaiuWoqjfCqsLA1vOrKcpyNgNQX3pI"
+                  "key": "_j04fKFI-3xNpDYdlwtFyWqHTnabRLdmtwGaiuWoqjdgFfOs_f-WaKJ8KvzZrApp"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "Td1PFJeMJYBpQU1UihkuOKHmrzbAd87EZ81bubMhpUg",
-                  "key": "APE5uO8IfCQ3x77y1kDncjzbgcLmCdZQZWqx_Jp_9iOwhBzPdjG_5h5geXkkk_-7"
+                  "key": "APE5uO8IfCQ3x77y1kDncjzbgcLmCdZQZWqx_Jp_9iPmktaa4R3NUrpB-0lDNDN5"
                 }
               ],
               "iv": "LGVfyGM5p2oa8vFG",
-              "ct": "0N0L6aOYBhOr8byH9BMCDNj6P8eyzAzylpQuoMuTieNjR7BkHwcPiX2h4_DiPqnuoTj9iGuR3UQD4yWpm-Yx9SUyULN3S8BTrFSQblChS53C5Wve5OZGDZ-MdOZpIPZonRSWGNgAJIyTh4xqiEKvSUnWjzmGgF1NKK0adYSIpIrE6Lw",
-              "sig": "t0csmmkge41ptV0vIT6p2kMtwdmdKy7tUD5dqnBQBMKpFuVEbikJD7QyPlLE7bdioGCoRMkMdEhdrOIgmakCCw"
+              "ct": "0N0L6aOYBhOr8byH9BMCDNj6P8eyzAzylpQuoMuTieNjR7BkHwcPiX2h4_DiPqnuoTj9iGuR3UQD4yWpm-Yx9SUyULN3S8BTrFSQblChS53C5Wve5OZGDZ-MdOZpIPZonRSWGNgAJIyTh4xqiEKvSUnWj_vkt_lXShfwbzXv3iPVS38",
+              "sig": "Y29r4x-0weqj3-XPsk-JKQ0azdog-2FcbRAnKZcN2yZJwDqVp8E3ZL6JHE5ypyA2l08L79mzQlUxuxZ7vgscAA"
             },
             "status": "open"
           }
@@ -1116,7 +1116,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000007",
-          "type": "request",
+          "kind": "message",
           "status": "open",
           "e2ee": true,
           "state": {
@@ -1137,7 +1137,7 @@
         "name": "collect-secrets",
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000007/secrets",
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000007/secrets",
           "body": {}
         },
         "response": {
@@ -1177,7 +1177,7 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000004/items",
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000004/items",
           "body": {
             "id": "00000000-0000-4000-8000-000000000017",
             "kind": "log",
@@ -1185,7 +1185,7 @@
               "v": 1,
               "ctx": {
                 "t": "item",
-                "panel": "00000000-0000-4000-8000-000000000004",
+                "card": "00000000-0000-4000-8000-000000000004",
                 "id": "00000000-0000-4000-8000-000000000017",
                 "kind": "log",
                 "account": "acct-contracts"
@@ -1195,17 +1195,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "G9Nw7Exa3AZ6_ffM0wQNS3LBM8lt7CvKo7ISmeUvcxA",
-                  "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cbDp_IQ5YA21vaorPJCBAMF"
+                  "key": "AlEGRSDUyorTU8-FDqXa67lAOWV0aD5AvoXjUfEI4cbcQGXzu7cBrJcdxf9RUeHE"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "PLLbybNKKLY09fR21_OEgX9C5DWktxCJ-rFJJOfdrnQ",
-                  "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVgbjG_SnAgapk-oOvYppbbG"
+                  "key": "aJmUPndTTPYJTszewFPWgc16iKIHabs6BpJG9bejOVhKAn6Gl2fjg8ONo37DyPCX"
                 }
               ],
               "iv": "Hy0BPl02hE88QAUB",
-              "ct": "pWE0VNl_PaULGJnVDXGGguCgrdseoiuCho2vaKy7cvdOvp7CoOfzaCFgd9L-tmxCxy18l5HUolxTsM0",
-              "sig": "MzRwMXkw3hJLoPbPNz6y83aRQUqAdgKS6DVhm4ryrCxBaUnmEX6-bHSx788HJYnKXqn2sTohQ9cgjJyxNI_MAA"
+              "ct": "pWE0VNl_PaULGJnVDXGGguCgrdseoiuCho2vaKy7cvdOvp7CoOfzaCFgdyft4ZX8l5KB66b2omi6bAM",
+              "sig": "s8wo6G865qmrMTY0fR4z6fZstJApjXyhXmaF-vsBMJSGObpkTPWDjd3EZmokaZpYA75pxpvF_l_GjX5lc5cWBg"
             },
             "files": []
           }
@@ -1242,14 +1242,14 @@
         },
         "request": {
           "method": "PUT",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000004/state",
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000004/state",
           "body": {
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000004",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -1257,17 +1257,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "Lr_T3ODz6JtYJ0LXZAeh1KZKNyyzs1-0EvzNzOTVJ2g",
-                  "key": "sxxxnRe06QzeIDyRckn9HfamV_XuBu2l3yxKEm9HTbygQL2Itf69PpQ5l5k3Bwi5"
+                  "key": "sxxxnRe06QzeIDyRckn9HfamV_XuBu2l3yxKEm9HTbxSVHEb_z70EVFic72X31UV"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "zNM7RfyhLEYnbs34c_fPwpKwZDj1qE0fkxNF4NHivnE",
-                  "key": "PNW25m-npt7HRdgZdjVC2ZoVCzjtZLXG1T1qw5MWszhfx_aUVs_N680etcL_87ie"
+                  "key": "PNW25m-npt7HRdgZdjVC2ZoVCzjtZLXG1T1qw5MWszhIvlqGrTorkqhk8fdRT52L"
                 }
               ],
               "iv": "BMF_MW72XNse-L80",
-              "ct": "F5QaN-Ucj2yr7YXYcjTefas--dT0-eQnZzHt6O72-cQOAPyHWMKb99qD9JoyaL58ygZsXbutHdff8tNhl0EzDneEkFhmB-vLthQFx9PmQh6_QAvmRGv7WlN_oCiWm2nWVq26VPl8Tpmkz-7ittTfLcPb7ccNWntLSY1m5OMyIFc_BeUcUqm7ffud7ran2BkbUYzUWvjsKS89Ya7vwndZ5D58bEP9QfJTm-THy6zxXWr1WZ8M5tCX34RDrVhqHe5JDRZjGpEIn9c0x1j2TQ_moZ-yKn2-Y77H6heCftpdUaogzwr9UCXZNj5U-aIc",
-              "sig": "bozYC5hLfuIeI8HBSdQuI9B_k6F-Zm31OhXFxoai2qLWtmcJQl8yboFGBTRAZU69NpOOSxsINgyUEODx9g15Dw"
+              "ct": "F5QaN-Ucj2yr7YXYcjTefas--dT0-eQnZzHt6O72-cQOAPyHWMKb99qD9JoyaL58ygZsXbutHdff8tNhl0EzDneEkFhmB-vLthQFx9PmQh6_QAvmRGv7WlN_oCiWm2nWVq26VPl8Tpmkz-7ittTfLcPb7ccNWntLSY1m5OMyIFc_BeUcUqm7ffud7ran2BkbUYzUWvjsKS89Ya7vwndZ5D58bEP9QfJTm-THy6zxXWr1WZ8M5tCX34RDrVhqHe5JDRZjGpEIn9c0x1j2TQ_moZ-yKn2-Y77H6heCftqUnWiYUAIvth3MyQft3C5F",
+              "sig": "YhdK7jg9fUJDYiZwRRQyNtdH5yKRTR4De9clGebkwajrBNH2mhdRqjDM8aQXbfBwHo8nJWj65AxTLWn2mbOACg"
             },
             "rev": 1,
             "files": ["00000000-0000-4000-8000-000000000003"]
@@ -1306,7 +1306,7 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000004/live",
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000004/live",
           "body": {
             "kind": "patch",
             "rev": 2,
@@ -1314,7 +1314,7 @@
               "v": 1,
               "ctx": {
                 "t": "live",
-                "panel": "00000000-0000-4000-8000-000000000004",
+                "card": "00000000-0000-4000-8000-000000000004",
                 "rev": 2,
                 "account": "acct-contracts"
               },
@@ -1323,17 +1323,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "vOffqOYlBiRcNdCoi43F8wXhcwg5QW8Fh6JT_lrD20Q",
-                  "key": "e7Ew-RKGwZsFRpMLw0O7u8IVlYGDqk_LNbttaVl2DgzfU8hYpKlYImtwaAoudITg"
+                  "key": "e7Ew-RKGwZsFRpMLw0O7u8IVlYGDqk_LNbttaVl2DgzNNnBrXolPYweiZD0_Jmcx"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "hlTc_5iyC4AtDKvB82B4CWgQGq5d6tcciJRzBqX00QY",
-                  "key": "G3Q9TQfLO0IE6Q38QBE1Pj-KVHBhOXAvN84FF5jSSjGM8Esj82yWB7YH2KY2u4UY"
+                  "key": "G3Q9TQfLO0IE6Q38QBE1Pj-KVHBhOXAvN84FF5jSSjFmu2AUnmE0H41MuGhzn5hf"
                 }
               ],
               "iv": "WyDH1eCq7P6tuQ8A",
-              "ct": "YhU18PFFVpeCGz8jLjG-pPkY-7DW0Pddw82XxLW2a2O3LUd3Ua14Iq0A",
-              "sig": "bOzCImgPh2Z2fIr-T-qAnjAwB8K4GQRtvABFhrqr4dxY0U_SzxaYW2AGb0X1hczJLcEbju_eDyEBpgDQp4xsCQ"
+              "ct": "YhU18PFFVpeCGz8jLjG-pPkY-7DW0Pddw80U2xnTQDCCXp5gDp9QhhGp",
+              "sig": "w14Nsx3ncocMe_WMA1Xr8Vzn9N-F7aFU_WmL6ZKsO79KclqwWcu06r32N_yQ_gHJ9kA4KSxieRBiMSGTtpyEDw"
             }
           }
         },
@@ -1380,18 +1380,18 @@
         },
         "request": {
           "method": "POST",
-          "path": "/api/v1/panels",
+          "path": "/api/v1/cards",
           "body": {
             "id": "00000000-0000-4000-8000-000000000010",
-            "type": "message",
+            "kind": "message",
             "secret": true,
             "files": [],
             "sealed": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000010",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -1399,17 +1399,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "C5nB1JRgZppZj8WBGuJ8kGWawRIO3xJEaKyJvtox-lQ",
-                  "key": "t20nOqQG_s14R1CVfZlRxVtJZBDYGMivShWKFZEyLKL_b05Kf_xlZXDYTO54Wx6P"
+                  "key": "t20nOqQG_s14R1CVfZlRxVtJZBDYGMivShWKFZEyLKK7DDojAYdu-q2ugGJVvflx"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "dC9EYSJqELGhdgFppHPltKy7J9zzSKLb4nPSGS2Jnho",
-                  "key": "l4fyu7dSBf0lX6S4CbPO37s8s7X5S39yr4GaeKgVG0K3cah0-J2fJzWJIrOIFrvC"
+                  "key": "l4fyu7dSBf0lX6S4CbPO37s8s7X5S39yr4GaeKgVG0JFkeLgauvZluAAKFQrxVZe"
                 }
               ],
               "iv": "Sy5um75jxVPIO7i7",
-              "ct": "soRpQFzFTh4c4sa6LTUXFK9LC20oAzp3otz6JH-Nj-UWv-BCs8aLwUkVzbZoVbfVrJe21iricw",
-              "sig": "z06eKMe6XZBdtq-H4SsZNCSJgAZoLuCQgVXkXk-ey_UxuznGiWEmeoMV5p3WSslTcOmYNohXA_qHEPj3LBYxAg"
+              "ct": "soRpQFzFTh4c4sa6LTUXFK9LC20oAzp3otz6JH-Nj-UWv-BCs8aLIKmaUTs-k2upod0mUQl2Xg",
+              "sig": "jSnFXZWzmk0hfvaK1Sy4bD6TegS4LmF491OI4WXZOiRd8cbT8QZiSYGI64GndO12bfPg2Afhh9DDMMvhTFt7DQ"
             }
           }
         },
@@ -1437,13 +1437,13 @@
             "createdAt": "2030-01-01T00:00:00.000Z",
             "lastAt": "2030-01-01T00:00:00.000Z",
             "id": "00000000-0000-4000-8000-000000000010",
-            "type": "message",
+            "kind": "message",
             "state": {
               "v": 1,
               "ctx": {
-                "t": "panel",
+                "t": "card",
                 "id": "00000000-0000-4000-8000-000000000010",
-                "type": "message",
+                "kind": "message",
                 "account": "acct-contracts"
               },
               "from": "UTC9R7VS01CHnRZxyd6YWw",
@@ -1451,17 +1451,17 @@
                 {
                   "kid": "b0WZUizlkAQ5rXAcb4lXdA",
                   "enc": "C5nB1JRgZppZj8WBGuJ8kGWawRIO3xJEaKyJvtox-lQ",
-                  "key": "t20nOqQG_s14R1CVfZlRxVtJZBDYGMivShWKFZEyLKL_b05Kf_xlZXDYTO54Wx6P"
+                  "key": "t20nOqQG_s14R1CVfZlRxVtJZBDYGMivShWKFZEyLKK7DDojAYdu-q2ugGJVvflx"
                 },
                 {
                   "kid": "UTC9R7VS01CHnRZxyd6YWw",
                   "enc": "dC9EYSJqELGhdgFppHPltKy7J9zzSKLb4nPSGS2Jnho",
-                  "key": "l4fyu7dSBf0lX6S4CbPO37s8s7X5S39yr4GaeKgVG0K3cah0-J2fJzWJIrOIFrvC"
+                  "key": "l4fyu7dSBf0lX6S4CbPO37s8s7X5S39yr4GaeKgVG0JFkeLgauvZluAAKFQrxVZe"
                 }
               ],
               "iv": "Sy5um75jxVPIO7i7",
-              "ct": "soRpQFzFTh4c4sa6LTUXFK9LC20oAzp3otz6JH-Nj-UWv-BCs8aLwUkVzbZoVbfVrJe21iricw",
-              "sig": "z06eKMe6XZBdtq-H4SsZNCSJgAZoLuCQgVXkXk-ey_UxuznGiWEmeoMV5p3WSslTcOmYNohXA_qHEPj3LBYxAg"
+              "ct": "soRpQFzFTh4c4sa6LTUXFK9LC20oAzp3otz6JH-Nj-UWv-BCs8aLIKmaUTs-k2upod0mUQl2Xg",
+              "sig": "jSnFXZWzmk0hfvaK1Sy4bD6TegS4LmF491OI4WXZOiRd8cbT8QZiSYGI64GndO12bfPg2Afhh9DDMMvhTFt7DQ"
             },
             "secret": true,
             "secretDelivery": "offered"
@@ -1482,7 +1482,7 @@
           "createdAt": "2030-01-01T00:00:00.000Z",
           "lastAt": "2030-01-01T00:00:00.000Z",
           "id": "00000000-0000-4000-8000-000000000010",
-          "type": "message",
+          "kind": "message",
           "secret": true,
           "secretDelivery": "offered",
           "e2ee": true,
@@ -1496,7 +1496,7 @@
         "name": "secret-receiver",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000010/secret-receiver"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000010/secret-receiver"
         },
         "response": {
           "status": 200,
@@ -1530,7 +1530,7 @@
         "name": "secret-receiver-forged",
         "request": {
           "method": "GET",
-          "path": "/api/v1/panels/00000000-0000-4000-8000-000000000010/secret-receiver"
+          "path": "/api/v1/cards/00000000-0000-4000-8000-000000000010/secret-receiver"
         },
         "response": {
           "status": 200,

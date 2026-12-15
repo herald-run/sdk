@@ -17,7 +17,7 @@ vi.mock('ws', async () => {
     },
   };
 });
-import { backoff, Herald, LiveSocket, Panel, type PanelView } from './index';
+import { backoff, Herald, LiveSocket, Card, type CardView } from './index';
 class FakeSocket extends EventEmitter {
   closed = false;
   terminated = false;
@@ -120,17 +120,17 @@ it('pings every 30 s and drops a socket that misses a pong', () => {
   expect(opened).toHaveLength(2);
   expect(opened[0].sent).toHaveLength(2);
 });
-it('leases panel events on matching frames, polls slowly while the socket is up and shares it', async () => {
+it('leases card events on matching frames, polls slowly while the socket is up and shares it', async () => {
   vi.useFakeTimers();
   const client = new Herald({ apiKey: 'test-only', url: 'https://herald.test' });
   const request = vi.fn(async () => ({ lease: null, items: [] }));
   const ctx = { request: request as never, keys: () => ({}) as never, live: () => client.live };
-  const view = (id: string) => ({ id, type: 'agent', stateRev: 1, rev: 1 }) as PanelView;
+  const view = (id: string) => ({ id, kind: 'agent', stateRev: 1, rev: 1 }) as CardView;
   const controller = new AbortController();
   const { signal } = controller;
   const drain = (id: string) =>
     (async () => {
-      for await (const item of new Panel(ctx, view(id)).events({ signal })) void item;
+      for await (const item of new Card(ctx, view(id)).events({ signal })) void item;
     })();
   const runs = [drain('one'), drain('two')];
   expect(sockets).toHaveLength(1);
@@ -146,9 +146,9 @@ it('leases panel events on matching frames, polls slowly while the socket is up 
   expect(await leases()).toBe(2);
   const frame = (data: object | string) =>
     socket.emit('message', Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)));
-  frame({ type: 'item', panel: 'one', seq: 2, kind: 'event', sender: 'h:x' });
+  frame({ type: 'item', card: 'one', seq: 2, kind: 'event', sender: 'h:x' });
   expect(await leases()).toBe(3);
-  frame({ type: 'item', panel: 'two', seq: 2, kind: 'event', sender: 'h:x' });
+  frame({ type: 'item', card: 'two', seq: 2, kind: 'event', sender: 'h:x' });
   frame('not json');
   expect(await leases()).toBe(3);
   await vi.advanceTimersByTimeAsync(299_999);

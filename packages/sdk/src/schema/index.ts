@@ -1,9 +1,9 @@
 import { z } from 'zod';
 export * from './session';
 export * from './message';
-export * from './panels';
+export * from './cards';
 export * from './elements';
-export * from './layout';
+export * from './board';
 export * from './events';
 export * from './actions';
 export * from './review';
@@ -28,8 +28,9 @@ export interface Account {
   name: string;
   email: string;
   plan: Plan;
+  /** Agent Updates this period: each stored write by an agent counts one; people and live frames are free. */
   used: number;
-  reserved?: number;
+  /** Top-up Agent Updates left, used after the plan's allowance. */
   credits?: number;
   devices?: number;
   storage: number;
@@ -38,18 +39,9 @@ export interface Account {
   /** @deprecated Same as `usageResetsAt`; removed after one release. */
   renewsAt: string;
 }
-export const scopes = [
-  'messages:send',
-  'messages:read',
-  'destinations:manage',
-  'events:read',
-  'files:write',
-] as const;
+export const scopes = ['messages:send', 'messages:read', 'events:read', 'files:write'] as const;
 export type Scope = (typeof scopes)[number];
-export { connectionColorSchema } from './connection-color';
-export type { ConnectionColor } from './connection-color';
 export interface Integration {
-  color?: import('./connection-color').ConnectionColor;
   id: string;
   name: string;
   scopes: Scope[];

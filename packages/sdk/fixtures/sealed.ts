@@ -1,15 +1,15 @@
 /**
  * Sealed records for client tests, keyed to the contract fixtures' token: what a server returns
- * for that connection's panels, and the owner's items and secrets for them.
+ * for that connection's cards, and the owner's items and secrets for them.
  */
 import * as e2ee from '../src/e2ee/index';
 import type {
   ItemKind,
   ItemRecord,
   KeyDirectory,
-  PanelCreate,
-  PanelRecord,
-  PanelType,
+  CardCreate,
+  CardRecord,
+  CardKind,
   SealedEnvelope,
 } from '../src/schema/index';
 import { sealedContracts } from './contracts';
@@ -43,16 +43,16 @@ async function seal(payload: Payload, ctx: Ctx, by: 'owner' | 'runner') {
 export const runner = 'a:' + runnerId;
 export const person = 'h:' + keyring.account;
 const now = () => new Date().toISOString();
-/** The record a server stores for a `POST /panels` body. */
-export const stored = (body: PanelCreate, record: Partial<PanelRecord> = {}): PanelRecord => ({
+/** The record a server stores for a `POST /cards` body. */
+export const stored = (body: CardCreate, record: Partial<CardRecord> = {}): CardRecord => ({
   id: body.id,
   ...(body.key && { key: body.key }),
-  type: body.type,
+  kind: body.kind,
   owner: runner,
   members: [person, runner],
   ...(body.status && { status: body.status }),
   ...(body.deadline && { deadline: body.deadline }),
-  notify: body.notify ?? ['message', 'request'].includes(body.type),
+  notify: body.notify ?? body.kind === 'message',
   ...(body.secret && { secret: true, secretDelivery: 'offered' as const }),
   state: body.sealed,
   stateRev: 1,
@@ -67,26 +67,26 @@ export const stored = (body: PanelCreate, record: Partial<PanelRecord> = {}): Pa
   lastAt: now(),
   ...record,
 });
-/** A panel of this connection as stored, with `state` sealed. */
-export async function sealedPanel(
-  type: PanelType,
+/** A card of this connection as stored, with `state` sealed. */
+export async function sealedCard(
+  kind: CardKind,
   state: Payload,
-  record: Partial<PanelRecord> = {},
-): Promise<PanelRecord> {
+  record: Partial<CardRecord> = {},
+): Promise<CardRecord> {
   const id = record.id || crypto.randomUUID();
-  const sealed = await seal({ v: 1, data: {}, ...state }, { t: 'panel', id, type }, 'runner');
-  return stored({ id, type, sealed, files: [] }, record);
+  const sealed = await seal({ v: 1, data: {}, ...state }, { t: 'card', id, kind }, 'runner');
+  return stored({ id, kind, sealed, files: [] }, record);
 }
-/** An item on `panel`, sealed by the owner (the person) or this connection. */
+/** An item on `card`, sealed by the owner (the person) or this connection. */
 export async function sealedItem(
-  panel: string,
+  card: string,
   kind: ItemKind,
   payload: Payload,
   { by = 'owner', seq = 1 }: { by?: 'owner' | 'runner'; seq?: number } = {},
 ): Promise<ItemRecord> {
   const id = crypto.randomUUID();
-  const sealed = await seal({ v: 1, ...payload }, { t: 'item', panel, id, kind }, by);
-  return { panel, seq, id, kind, sender: by === 'owner' ? person : runner, at: now(), sealed };
+  const sealed = await seal({ v: 1, ...payload }, { t: 'item', card, id, kind }, by);
+  return { card, seq, id, kind, sender: by === 'owner' ? person : runner, at: now(), sealed };
 }
 /** A secret answer the owner sealed to this connection only: text, or a secret file field's files. */
 export async function sealedSecret(message: string, field: string, value: string | Payload[]) {

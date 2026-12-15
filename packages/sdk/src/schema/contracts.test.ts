@@ -34,7 +34,7 @@ describe('form boundaries', () => {
   });
   it('keeps secret offers to a title and body', () => {
     expect(messageDraft({ title: 'Key', secret: true })).toMatchObject({
-      type: 'message',
+      kind: 'message',
       secret: true,
     });
     for (const extra of [

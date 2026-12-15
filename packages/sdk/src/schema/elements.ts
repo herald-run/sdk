@@ -4,9 +4,9 @@ import { fieldSchema, fieldsSchema } from './forms';
 import { sessionOptionsSchema } from './session';
 
 /**
- * Element trees render custom panels and the built-in panel templates. A node is
- * `{el, id?, class?, bind?, ...props}`; `bind` is a JSON pointer into the panel's `data` that
- * supplies the element's main value (`md`, `text`, `value`, `rows`, `items`…).
+ * Element trees render custom cards and the built-in templates. A node is `{el, id?, bind?, ...props}`;
+ * `bind` is a JSON pointer into the card's `data` that supplies the element's main value (`md`,
+ * `value`, `rows`…). There is no custom CSS: the elements and the five text styles are the vocabulary.
  */
 export const elementLimits = { nodes: 500, depth: 8 };
 export const elementIdSchema = z.string().regex(/^[a-zA-Z][\w-]{0,63}$/);
@@ -17,46 +17,45 @@ export const pointerSchema = z
   .regex(/^(\/([^~/]|~[01])*)*$/);
 const base = {
   id: elementIdSchema.optional(),
-  /** Space-separated class names for the panel's CSS. */
-  class: z
-    .string()
-    .regex(/^-?[_a-zA-Z][\w-]*( -?[_a-zA-Z][\w-]*)*$/)
-    .max(120)
-    .optional(),
   bind: pointerSchema.optional(),
+  /** In a stack short of space, children hide in ascending `hide` order; others stay. */
+  hide: z.number().int().min(1).max(99).optional(),
 };
-export const tones = ['neutral', 'success', 'warning', 'danger'] as const;
-const tone = z.enum(tones);
+export const textStyles = ['title', 'headline', 'body', 'subhead', 'footnote'] as const;
+export type TextStyle = (typeof textStyles)[number];
+export const textTones = ['default', 'secondary', 'danger'] as const;
+export type TextTone = (typeof textTones)[number];
+export const chipTones = ['neutral', 'danger'] as const;
 const label = z.string().min(1).max(80);
 const short = z.string().max(120);
+const style = z.enum(textStyles).optional();
+const tone = z.enum(textTones).optional();
 export const buttonSchema = z.object({
   label,
   action: actionIdSchema,
-  style: z.enum(['filled', 'outlined', 'plain', 'danger']).default('outlined'),
+  /** Unset: plain, with the last of a row solid. */
+  style: z.enum(['solid', 'plain', 'danger']).optional(),
   /** Asks before sending the action. */
   confirm: z.boolean().optional(),
 });
 export type Button = z.infer<typeof buttonSchema>;
-export const listRowSchema = z.object({
-  id: z.string().min(1).max(64),
-  title: z.string().max(300),
-  sub: z.string().max(300).optional(),
-  trailing: short.optional(),
-  chip: z.object({ text: z.string().max(40), tone: tone.default('neutral') }).optional(),
-});
-export type ListRow = z.infer<typeof listRowSchema>;
-export const checkItemSchema = z.object({
-  id: z.string().min(1).max(64),
-  label: z.string().max(300),
-  checked: z.boolean().default(false),
-});
-export type CheckItem = z.infer<typeof checkItemSchema>;
 const cell = z.union([z.string().max(2000), z.number().finite(), z.null()]);
 export const tableLimits = { columns: 12, rows: 100 };
 export const tableColumnsSchema = z.array(z.string().max(120)).max(tableLimits.columns);
 export const tableRowsSchema = z
   .array(z.array(cell).max(tableLimits.columns))
   .max(tableLimits.rows);
+/** A list row: checkable with `checked`, a table row with `cells`. */
+export const listRowSchema = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().max(300),
+  sub: z.string().max(300).optional(),
+  trailing: short.optional(),
+  chip: z.object({ text: z.string().max(40), tone: z.enum(chipTones).optional() }).optional(),
+  checked: z.boolean().optional(),
+  cells: z.array(cell).max(tableLimits.columns).optional(),
+});
+export type ListRow = z.infer<typeof listRowSchema>;
 
 const leaves = [
   z.object({
@@ -64,8 +63,8 @@ const leaves = [
     el: z.literal('text'),
     /** Markdown; remote images are not loaded. */
     md: z.string().max(20_000).optional(),
-    size: z.enum(['body', 'small', 'title']).optional(),
-    tone: z.enum(['muted', 'danger']).optional(),
+    style,
+    tone,
     /** Clamps to this many lines. */
     lines: z.number().int().min(1).max(50).optional(),
   }),
@@ -73,12 +72,12 @@ const leaves = [
     ...base,
     el: z.literal('chip'),
     text: z.string().max(40).optional(),
-    tone: tone.optional(),
+    tone: z.enum(chipTones).optional(),
   }),
   z.object({
     ...base,
     el: z.literal('image'),
-    /** An attachment ID from the panel's files. */
+    /** An attachment ID from the card's files. */
     file: z.string().uuid().optional(),
     alt: z.string().max(500).optional(),
     fit: z.enum(['cover', 'contain']).optional(),
@@ -88,15 +87,13 @@ const leaves = [
     el: z.literal('table'),
     columns: tableColumnsSchema.optional(),
     rows: tableRowsSchema.optional(),
-    /** Rows shown before the detail view. */
-    show: z.number().int().min(1).max(100).optional(),
   }),
-  z.object({ ...base, el: z.literal('list'), rows: z.array(listRowSchema).max(500).optional() }),
   z.object({
     ...base,
-    id: elementIdSchema,
-    el: z.literal('checklist'),
-    items: z.array(checkItemSchema).max(200).optional(),
+    el: z.literal('list'),
+    rows: z.array(listRowSchema).max(500).optional(),
+    check: z.boolean().optional(),
+    columns: tableColumnsSchema.optional(),
   }),
   z.object({ ...base, id: elementIdSchema, el: z.literal('field'), field: fieldSchema }),
   z.object({
@@ -108,21 +105,21 @@ const leaves = [
   }),
   z.object({ ...base, el: z.literal('button'), ...buttonSchema.shape }),
   z.object({ ...base, el: z.literal('actions'), buttons: z.array(buttonSchema).min(1).max(4) }),
+  /** A meter: 0 to 1, or null while indeterminate. */
   z.object({
     ...base,
-    el: z.literal('progress'),
-    /** 0 to 1, or null for an indeterminate bar. */
+    el: z.literal('bar'),
     value: z.number().min(0).max(1).nullable().optional(),
     label: short.optional(),
   }),
   z.object({
     ...base,
-    el: z.literal('metric'),
+    el: z.literal('value'),
     value: z.union([z.number().finite(), z.string().max(40)]).optional(),
     label: short.optional(),
-    delta: z.string().max(20).optional(),
-    tone: tone.optional(),
-    spark: z.array(z.number().finite()).max(200).optional(),
+    unit: z.string().max(20).optional(),
+    style,
+    tone,
   }),
   z.object({
     ...base,
@@ -131,13 +128,20 @@ const leaves = [
     lang: z.string().max(20).optional(),
     diff: z.boolean().optional(),
   }),
-  /** The panel's last `log` items. */
+  /** The card's last `log` items. */
   z.object({ ...base, el: z.literal('log'), tail: z.number().int().min(1).max(500).optional() }),
-  /** The panel's `message` items, with a composer when `composer` is set. */
+  /** The card's `message` items, with a composer when `composer` is set. */
   z.object({
     ...base,
     el: z.literal('messages'),
     composer: z.union([z.boolean(), sessionOptionsSchema]).optional(),
+  }),
+  /** A monogram of `name`, or an image file. */
+  z.object({
+    ...base,
+    el: z.literal('avatar'),
+    name: z.string().max(80).optional(),
+    file: z.string().uuid().optional(),
   }),
   z.object({
     ...base,
@@ -150,30 +154,38 @@ const leaves = [
       .optional(),
     label: label.optional(),
   }),
-  z.object({ ...base, el: z.literal('divider') }),
+  /** Takes the free space in a stack. */
+  z.object({ ...base, el: z.literal('spacer') }),
 ] as const;
 type Leaf = z.infer<(typeof leaves)[number]>;
-export type StackElement = {
+type Container = { id?: string; bind?: string; hide?: number; children: ElementNode[] };
+export type StackElement = Container & {
   el: 'stack';
-  id?: string;
-  class?: string;
-  bind?: string;
   dir?: 'row' | 'col';
   gap?: 's' | 'm' | 'l';
   align?: 'start' | 'center' | 'end' | 'stretch' | 'between';
-  wrap?: boolean;
-  children: ElementNode[];
 };
-export type ElementNode = Leaf | StackElement;
+/** Equal columns that wrap into rows. */
+export type GridElement = Container & { el: 'grid'; cols?: number; gap?: 's' | 'm' | 'l' };
+export type ElementNode = Leaf | StackElement | GridElement;
 export type ElementName = ElementNode['el'];
 const children = (): z.ZodType<ElementNode[]> => z.array(elementSchema).max(elementLimits.nodes);
+const gap = z.enum(['s', 'm', 'l']).optional();
 const stack = z.object({
   ...base,
   el: z.literal('stack'),
   dir: z.enum(['row', 'col']).optional(),
-  gap: z.enum(['s', 'm', 'l']).optional(),
+  gap,
   align: z.enum(['start', 'center', 'end', 'stretch', 'between']).optional(),
-  wrap: z.boolean().optional(),
+  get children() {
+    return children();
+  },
+});
+const grid = z.object({
+  ...base,
+  el: z.literal('grid'),
+  cols: z.number().int().min(1).max(6).optional(),
+  gap,
   get children() {
     return children();
   },
@@ -182,12 +194,12 @@ const stack = z.object({
 export const elementSchema: z.ZodType<ElementNode> = z.discriminatedUnion('el', [
   ...leaves,
   stack,
+  grid,
 ]) as never;
-/** Events each element sends; elements not listed send none. */
+/** Events each element sends; elements not listed send none. A checkable list sends `set`. */
 export const elementEvents = {
   table: ['select'],
-  list: ['select'],
-  checklist: ['set'],
+  list: ['select', 'set'],
   field: ['set'],
   form: ['submit', 'decline'],
   button: ['action'],
@@ -199,7 +211,7 @@ export const elementEvents = {
 export function walkElements(root: ElementNode, visit: (node: ElementNode, depth: number) => void) {
   const go = (node: ElementNode, depth: number) => {
     visit(node, depth);
-    if (node.el === 'stack') for (const c of node.children) go(c, depth + 1);
+    if (node.el === 'stack' || node.el === 'grid') for (const c of node.children) go(c, depth + 1);
   };
   go(root, 1);
 }

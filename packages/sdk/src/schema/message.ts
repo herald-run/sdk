@@ -7,11 +7,11 @@ import { reviewBlockSchema } from './review';
 import {
   attachmentSchema,
   messageSenderSchema,
-  parsePanelState,
-  sizeHints,
+  parseCardState,
+  sizeSchema,
   tagSchema,
-  type PanelState,
-} from './panels';
+  type CardState,
+} from './cards';
 
 /** A chat room ID: 1 to 64 base64url characters. */
 export const roomIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -27,18 +27,19 @@ const common = {
   /** Images (attached files), tables or code. */
   media: z.union([reviewBlockSchema, z.array(reviewBlockSchema).max(10)]).optional(),
   tags: z.array(tagSchema).max(4).optional(),
-  size: z.enum(sizeHints).optional(),
+  /** A size hint in cells, such as `{w: 4, h: 2}`. */
+  size: sizeSchema.optional(),
   as: messageSenderSchema.optional(),
   /** Push it; on by default. */
   notify: z.boolean().optional(),
   /** Team workspaces: the team (ID or slug); the connection's default when omitted. */
   team: z.string().min(1).max(200).optional(),
 };
-/** `send`: a `message` panel. `secret` offers a secret delivered through the secret routes. */
+/** `send`: a message card. `secret` offers a secret delivered through the secret routes. */
 export const sendInputSchema = z.object({ ...common, secret: z.literal(true).optional() }).strict();
 export type MessageInput = z.input<typeof sendInputSchema>;
 /**
- * `ask`: a `request` panel. Use one of `fields`, `questions`, `schema` or `choices` (with
+ * `ask`: a message card that asks (a request). Use one of `fields`, `questions`, `schema` or `choices` (with
  * `multiple`), and/or `actions`: labels, or `{id, label, values}` that answer the form.
  * `deadline` is an ISO time or seconds from now.
  */
@@ -72,10 +73,10 @@ export const askInputSchema = z
   })
   .strict();
 export type AskInput = z.input<typeof askInputSchema>;
-/** What `send` and `ask` create: the panel's clear metadata and its state. */
-export interface PanelDraft {
-  type: 'message' | 'request';
-  state: PanelState;
+/** What `send` and `ask` create: the card's clear metadata and its state. */
+export interface CardDraft {
+  kind: 'message';
+  state: CardState;
   status?: 'open';
   deadline?: string;
   notify?: boolean;
@@ -96,11 +97,11 @@ const base = (i: z.output<typeof sendInputSchema> | z.output<typeof askInputSche
   ...(i.size && { size: i.size }),
   ...(i.as && { as: i.as }),
 });
-export function messageDraft(input: MessageInput): PanelDraft {
+export function messageDraft(input: MessageInput): CardDraft {
   const i = parse(sendInputSchema, input);
   return {
-    type: 'message',
-    state: parsePanelState('message', base(i)),
+    kind: 'message',
+    state: parseCardState('message', base(i)),
     ...(i.notify !== undefined && { notify: i.notify }),
     ...(i.team && { team: i.team }),
     ...(i.secret && { secret: true }),
@@ -120,7 +121,7 @@ export function actionId(label: string, taken: Set<string>): string {
   taken.add(out);
   return out;
 }
-export function requestDraft(input: AskInput, now = Date.now()): PanelDraft {
+export function requestDraft(input: AskInput, now = Date.now()): CardDraft {
   const i = parse(askInputSchema, input);
   const sources = [i.fields, i.questions, i.schema, i.choices].filter(Boolean).length;
   if (sources > 1) throw new Error('Use one of fields, questions, schema or choices.');
@@ -142,7 +143,7 @@ export function requestDraft(input: AskInput, now = Date.now()): PanelDraft {
   const actions: RequestAction[] | undefined = i.actions?.map((a) =>
     typeof a === 'string' ? { id: actionId(a, taken), label: a, values: {} } : a,
   );
-  const state = parsePanelState('request', {
+  const state = parseCardState('message', {
     ...base(i),
     ...(fields.length && { fields }),
     ...(actions && { actions }),
@@ -151,7 +152,7 @@ export function requestDraft(input: AskInput, now = Date.now()): PanelDraft {
   const deadline =
     typeof i.deadline === 'number' ? new Date(now + i.deadline * 1000).toISOString() : i.deadline;
   return {
-    type: 'request',
+    kind: 'message',
     state,
     status: 'open',
     ...(deadline && { deadline }),

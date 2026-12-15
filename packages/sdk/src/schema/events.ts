@@ -7,17 +7,17 @@ import {
   itemPayloadSchemas,
   type ItemKind,
   type ItemRecord,
-  type PanelState,
-} from './panels';
+  type CardState,
+} from './cards';
 
 /**
- * What a person did in a panel, sealed as the payload of an `event` item (or an `answer` or
+ * What a person did in a card, sealed as the payload of an `event` item (or an `answer` or
  * `decline` item, which end an open request). `el` names the element it came from.
  */
-export const panelEventSchema = z.discriminatedUnion('type', [
+export const cardEventSchema = z.discriminatedUnion('type', [
   /** A button. */
   z.object({ type: z.literal('action'), el: elementIdSchema.optional(), action: actionIdSchema }),
-  /** An input's new value; a checklist sends `{item, checked}`. */
+  /** An input's new value; a checkable list sends `{row, checked}`. */
   z.object({ type: z.literal('set'), el: elementIdSchema, value: z.unknown() }),
   /** Form values, with the action that sent them; `files` carries uploaded files' keys. */
   z.object({
@@ -45,29 +45,29 @@ export const panelEventSchema = z.discriminatedUnion('type', [
     files: z.array(fileSchema).max(10).optional(),
   }),
 ]);
-export type PanelEvent = z.infer<typeof panelEventSchema>;
-export type PanelEventType = PanelEvent['type'];
+export type CardEvent = z.infer<typeof cardEventSchema>;
+export type CardEventType = CardEvent['type'];
 /** The item kind an event is appended as: a request's submit and decline end it. */
-export const eventItemKind = (event: PanelEvent, request: boolean): ItemKind =>
+export const eventItemKind = (event: CardEvent, request: boolean): ItemKind =>
   request && event.type === 'submit'
     ? 'answer'
     : request && event.type === 'decline'
       ? 'decline'
       : 'event';
 
-/** Why a connection is woken for a panel. */
+/** Why a connection is woken for a card. */
 export const wakeReasons = ['event', 'answer', 'message', 'mention'] as const;
-export type PanelWakeReason = (typeof wakeReasons)[number];
-/** `GET /wakes`: panels with items this connection (or one of its agents, `sub`) has not acked. */
+export type CardWakeReason = (typeof wakeReasons)[number];
+/** `GET /wakes`: cards with items this connection (or one of its agents, `sub`) has not acked. */
 export interface Wake {
-  panel: string;
+  card: string;
   sub?: string;
   firstSeq: number;
   lastSeq: number;
-  reason: PanelWakeReason;
+  reason: CardWakeReason;
   leasedUntil?: string;
 }
-/** `POST /wakes/:panel/lease`: holds the panel's pending items for `seconds` (default 60). */
+/** `POST /wakes/:card/lease`: holds the card's pending items for `seconds` (default 60). */
 export const wakeLeaseSchema = z
   .object({
     sub: z
@@ -83,7 +83,7 @@ export interface WakeLease {
   until?: string;
   items: ItemRecord[];
 }
-/** `POST /wakes/:panel/ack`: the items up to `seq` were handled. */
+/** `POST /wakes/:card/ack`: the items up to `seq` were handled. */
 export const wakeAckSchema = z
   .object({ lease: z.string().min(1).max(200), seq: z.number().int().nonnegative() })
   .strict();
@@ -98,34 +98,34 @@ export const hookSchema = z
       .nullable(),
   })
   .strict();
-/** The body of a signed `panel.event` webhook: a wake; lease the panel to read its items. */
-export interface PanelEventDelivery extends Wake {
+/** The body of a signed `card.event` webhook: a wake; lease the card to read its items. */
+export interface CardEventDelivery extends Wake {
   id: string;
-  type: 'panel.event';
+  type: 'card.event';
 }
 
 /** Frames on the live socket (`GET /stream`). */
 export type StreamFrame =
-  /** Panels changed up to `rev`: read `GET /panels?after`. */
+  /** Cards changed up to `rev`: read `GET /cards?after`. */
   | { type: 'rev'; rev: number }
-  | { type: 'item'; panel: string; seq: number; kind: ItemKind; sender: string }
+  | { type: 'item'; card: string; seq: number; kind: ItemKind; sender: string }
   /** A live frame: `sealed` holds a data patch (`kind: patch`) or presence. */
   | {
       type: 'live';
-      panel: string;
+      card: string;
       from: string;
       kind: 'patch' | 'presence';
       rev?: number;
       sealed: import('./e2ee').SealedEnvelope;
     }
-  /** These panels were read on another device. */
+  /** These cards were read on another device. */
   | { type: 'read'; ids: string[] }
-  /** The person's canvas layout changed. */
-  | { type: 'layout'; revision: number }
-  | { type: 'typing'; panel: string; from: string }
-  | { type: 'stop'; panel: string; from: string };
+  /** The person's board changed. */
+  | { type: 'board'; revision: number }
+  | { type: 'typing'; card: string; from: string }
+  | { type: 'stop'; card: string; from: string };
 export type StreamFrameType = StreamFrame['type'];
-const frameTypes: StreamFrameType[] = ['rev', 'item', 'live', 'read', 'layout', 'typing', 'stop'];
+const frameTypes: StreamFrameType[] = ['rev', 'item', 'live', 'read', 'board', 'typing', 'stop'];
 /** A frame from socket text, or null when it is not one this client understands. */
 export function parseFrame(text: string): StreamFrame | null {
   try {
@@ -138,18 +138,18 @@ export function parseFrame(text: string): StreamFrame | null {
 
 type Payloads = typeof itemPayloadSchemas;
 /** An opened item's payload: an event for `event`, `answer` and `decline` items. */
-export type ItemPayload = PanelEvent | z.infer<Payloads[keyof Payloads]>;
+export type ItemPayload = CardEvent | z.infer<Payloads[keyof Payloads]>;
 /** The payload schema of an item kind. */
 export function itemSchema(kind: ItemKind): z.ZodType<ItemPayload> {
   if (kind === 'answer')
-    return panelEventSchema.refine((e) => e.type === 'submit', 'An answer submits.');
+    return cardEventSchema.refine((e) => e.type === 'submit', 'An answer submits.');
   if (kind === 'decline')
-    return panelEventSchema.refine((e) => e.type === 'decline', 'Not a decline.');
-  if (kind === 'event') return panelEventSchema;
+    return cardEventSchema.refine((e) => e.type === 'decline', 'Not a decline.');
+  if (kind === 'event') return cardEventSchema;
   return itemPayloadSchemas[kind];
 }
 /** Whether a submit answers a request: a declared action's values, or valid form values. */
-export function answerFits(state: PanelState | undefined, event: PanelEvent): boolean {
+export function answerFits(state: CardState | undefined, event: CardEvent): boolean {
   if (event.type !== 'submit' || !state) return false;
   if (event.action) return matchesAction(state.actions, event.action, event.value);
   const fields = state.fields || [];

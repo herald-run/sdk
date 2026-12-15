@@ -4,20 +4,20 @@ import type { LiveSocket } from './socket.js';
 import {
   diffPatch,
   mergePatch,
-  panelErrors,
-  panelLimits,
+  cardErrors,
+  cardLimits,
   type Answers,
   type ItemPage,
   type ItemRecord,
   type ItemView,
-  type PanelCreate,
-  type PanelRecord,
-  type PanelEvent,
-  type PanelState,
-  type PanelStateInput,
-  type PanelType,
-  type PanelView,
-  type PanelWriteResult,
+  type CardCreate,
+  type CardRecord,
+  type CardEvent,
+  type CardState,
+  type CardStateInput,
+  type CardKind,
+  type CardView,
+  type CardWriteResult,
   type WakeLease,
 } from './schema/index.js';
 
@@ -25,21 +25,21 @@ import {
 export const COALESCE_MS = 10_000;
 /** Log lines are stored in batches this far apart. */
 export const LOG_BATCH_MS = 10_000;
-const LIVE_GAP = 1000 / panelLimits.liveRate;
+const LIVE_GAP = 1000 / cardLimits.liveRate;
 type Request = <T>(
   path: string,
   body?: unknown,
   options?: { method?: string; idempotencyKey?: string; signal?: AbortSignal },
 ) => Promise<T>;
-/** What a panel handle needs from its client. */
-export interface PanelContext {
+/** What a card handle needs from its client. */
+export interface CardContext {
   request: Request;
   keys: () => KeyedSession;
   live: () => LiveSocket;
 }
-/** Clear metadata a panel is created with; the rest of a `PanelInit` is its state. */
-export type PanelMeta = {
-  type: PanelType;
+/** Clear metadata a card is created with; the rest of a `CardInit` is its state. */
+export type CardMeta = {
+  kind: CardKind;
   status?: 'open';
   deadline?: string;
   notify?: boolean;
@@ -48,9 +48,9 @@ export type PanelMeta = {
   team?: string;
   secret?: true;
 };
-export type PanelInit = PanelMeta & PanelStateInput;
+export type CardInit = CardMeta & CardStateInput;
 /** A partial state: `data` is merged as a JSON merge patch, other fields replace. */
-export type PanelPatch = Partial<PanelStateInput>;
+export type CardPatch = Partial<CardStateInput>;
 export type AppendInput =
   | { log: string | string[]; stream?: 'stdout' | 'stderr' }
   | { row: unknown }
@@ -58,11 +58,11 @@ export type AppendInput =
 /** A request's answer: the action and the values, or the form values alone. */
 export type Answer<T extends Answers = Answers> = { action?: string; values: T; item: ItemView };
 export type EventOptions = { signal?: AbortSignal; sub?: string };
-const META = ['type', 'status', 'deadline', 'notify', 'parent', 'members', 'team', 'secret'];
-const path = (id: string) => '/panels/' + encodeURIComponent(id);
+const META = ['kind', 'status', 'deadline', 'notify', 'parent', 'members', 'team', 'secret'];
+const path = (id: string) => '/cards/' + encodeURIComponent(id);
 const json = (v: unknown) => JSON.stringify(v);
 const bytes = (v: unknown) => new TextEncoder().encode(json(v)).length;
-const sameShape = (a: PanelState, b: PanelState) =>
+const sameShape = (a: CardState, b: CardState) =>
   json({ ...a, data: undefined }) === json({ ...b, data: undefined });
 
 /**
@@ -70,9 +70,9 @@ const sameShape = (a: PanelState, b: PanelState) =>
  * patches of `data` (when only `data` changed) and the newest is stored when the window ends.
  */
 export class Coalescer {
-  #stored?: PanelState;
+  #stored?: CardState;
   #storedAt = -Infinity;
-  #pending?: PanelState;
+  #pending?: CardState;
   #shown: unknown;
   #timer?: ReturnType<typeof setTimeout>;
   #liveAt = -Infinity;
@@ -80,22 +80,22 @@ export class Coalescer {
   #error?: unknown;
   constructor(
     private io: {
-      store: (state: PanelState) => Promise<void>;
+      store: (state: CardState) => Promise<void>;
       live: (patch: unknown) => Promise<void>;
     },
     private now: () => number = Date.now,
   ) {}
-  /** Marks `state` as stored now, as when a panel was just created. */
-  stored(state: PanelState) {
+  /** Marks `state` as stored now, as when a card was just created. */
+  stored(state: CardState) {
     this.#stored = state;
     this.#shown = state.data;
     this.#storedAt = this.now();
   }
   /** The newest state: pending, else stored. */
-  get state(): PanelState | undefined {
+  get state(): CardState | undefined {
     return this.#pending ?? this.#stored;
   }
-  async set(state: PanelState): Promise<void> {
+  async set(state: CardState): Promise<void> {
     this.#raise();
     if (!this.#timer && this.now() - this.#storedAt >= COALESCE_MS) return this.#store(state);
     const before = this.state;
@@ -116,7 +116,7 @@ export class Coalescer {
     if (state) await this.#store(state);
     this.#raise();
   }
-  /** Drops pending work, as when the panel is removed. */
+  /** Drops pending work, as when the card is removed. */
   cancel() {
     clearTimeout(this.#timer);
     clearTimeout(this.#liveTimer);
@@ -127,7 +127,7 @@ export class Coalescer {
     this.#error = undefined;
     if (error) throw error;
   }
-  async #store(state: PanelState) {
+  async #store(state: CardState) {
     this.#storedAt = this.now();
     await this.io.store(state);
     this.#stored = state;
@@ -147,7 +147,7 @@ export class Coalescer {
     if (data === undefined) return;
     const patch = diffPatch(this.#shown, data);
     // A patch too large for a live frame waits for the stored write.
-    if (!Object.keys(patch as object).length || bytes({ patch }) > panelLimits.liveBytes - 256)
+    if (!Object.keys(patch as object).length || bytes({ patch }) > cardLimits.liveBytes - 256)
       return;
     this.#liveAt = this.now();
     this.#shown = data;
@@ -155,14 +155,14 @@ export class Coalescer {
   }
 }
 
-/** A panel this client created or loaded: write its state and items, and read its events. */
-export class Panel {
-  #ctx: PanelContext;
-  #view: PanelView;
+/** A card this client created or loaded: write its state and items, and read its events. */
+export class Card {
+  #ctx: CardContext;
+  #view: CardView;
   #writes: Coalescer;
   #logs: { lines: string[]; stream?: 'stdout' | 'stderr'; timer?: ReturnType<typeof setTimeout> } =
     { lines: [] };
-  constructor(ctx: PanelContext, view: PanelView) {
+  constructor(ctx: CardContext, view: CardView) {
     this.#ctx = ctx;
     this.#view = view;
     this.#writes = new Coalescer({
@@ -174,55 +174,55 @@ export class Panel {
   get id(): string {
     return this.#view.id;
   }
-  get type(): PanelType {
-    return this.#view.type;
+  get kind(): CardKind {
+    return this.#view.kind;
   }
-  /** The panel as last read or written. */
-  get view(): PanelView {
+  /** The card as last read or written. */
+  get view(): CardView {
     return this.#view;
   }
   /** The newest state, including a write not yet stored. */
-  get state(): PanelState | undefined {
+  get state(): CardState | undefined {
     return this.#writes.state ?? this.#view.state;
   }
-  /** Creates or upserts a panel; `key` makes the call idempotent per connection. */
-  static async create(ctx: PanelContext, init: PanelInit, key?: string): Promise<Panel> {
+  /** Creates or upserts a card; `key` makes the call idempotent per connection. */
+  static async create(ctx: CardContext, init: CardInit, key?: string): Promise<Card> {
     const keys = ctx.keys();
     const meta = Object.fromEntries(Object.entries(init).filter(([k]) => META.includes(k)));
     const state = Object.fromEntries(Object.entries(init).filter(([k]) => !META.includes(k)));
-    const { type, team: wanted, ...rest } = meta as PanelMeta;
-    const keyed = key ? await keys.panelKey(key) : undefined;
+    const { kind, team: wanted, ...rest } = meta as CardMeta;
+    const keyed = key ? await keys.cardKey(key) : undefined;
     const id = keyed?.id ?? crypto.randomUUID();
-    const sealed = await keys.sealPanel({ id, type, team: wanted }, state);
-    const body: PanelCreate = {
+    const sealed = await keys.sealCard({ id, kind, team: wanted }, state);
+    const body: CardCreate = {
       id,
       ...(keyed && { key: keyed.key }),
-      type,
+      kind,
       ...rest,
       ...(sealed.team && { team: sealed.team }),
       files: sealed.files,
       sealed: sealed.sealed,
     };
-    const record = await ctx.request<PanelRecord>('/panels', body, { idempotencyKey: id });
-    const view: PanelView = { ...record, state: sealed.state, e2ee: true };
-    return new Panel(ctx, view);
+    const record = await ctx.request<CardRecord>('/cards', body, { idempotencyKey: id });
+    const view: CardView = { ...record, state: sealed.state, e2ee: true };
+    return new Card(ctx, view);
   }
-  /** Rereads the panel from the server. */
-  async refresh(): Promise<PanelView> {
+  /** Rereads the card from the server. */
+  async refresh(): Promise<CardView> {
     const keys = this.#ctx.keys();
-    this.#view = await keys.openPanel(await this.#ctx.request(path(this.id)));
+    this.#view = await keys.openCard(await this.#ctx.request(path(this.id)));
     return this.#view;
   }
   /** Replaces the state; writes under 10 s apart are coalesced (see `Coalescer`). */
-  async set(state: PanelStateInput): Promise<void> {
-    await this.#writes.set(this.#ctx.keys().panelState(this.type, state));
+  async set(state: CardStateInput): Promise<void> {
+    await this.#writes.set(this.#ctx.keys().cardState(this.kind, state));
   }
   /** Changes part of the state: `data` merges as a JSON merge patch, other fields replace. */
-  async update(patch: PanelPatch): Promise<void> {
+  async update(patch: CardPatch): Promise<void> {
     const current = this.state;
-    if (!current) throw new HeraldError('The panel state is not readable here.', 409, this.id);
+    if (!current) throw new HeraldError('The card state is not readable here.', 409, this.id);
     const data = patch.data ? mergePatch(current.data, patch.data) : current.data;
-    await this.set({ ...current, ...patch, data: data as PanelState['data'] });
+    await this.set({ ...current, ...patch, data: data as CardState['data'] });
   }
   /** Shows a JSON merge patch on `data` to viewers now, without storing it. Free. */
   async live(patch: unknown): Promise<void> {
@@ -236,11 +236,11 @@ export class Panel {
     await this.#writes.flush();
     await this.#flushLogs();
   }
-  async #store(state: PanelState, retried = false): Promise<void> {
+  async #store(state: CardState, retried = false): Promise<void> {
     const keys = this.#ctx.keys();
-    const { sealed, files } = await keys.sealPanel(this.#view, state);
+    const { sealed, files } = await keys.sealCard(this.#view, state);
     try {
-      const result = await this.#ctx.request<PanelWriteResult>(
+      const result = await this.#ctx.request<CardWriteResult>(
         path(this.id) + '/state',
         { sealed, rev: this.#view.stateRev, files },
         { method: 'PUT' },
@@ -248,7 +248,7 @@ export class Panel {
       this.#view = { ...this.#view, state, stateRev: result.stateRev, rev: result.rev };
     } catch (error) {
       // Only the owner writes state, so a stale revision means another copy of this client.
-      if (retried || !(error instanceof HeraldError) || error.code !== panelErrors.stale)
+      if (retried || !(error instanceof HeraldError) || error.code !== cardErrors.stale)
         throw error;
       const fresh = await this.#ctx.request<{ stateRev: number }>(path(this.id));
       this.#view = { ...this.#view, stateRev: fresh.stateRev };
@@ -262,7 +262,7 @@ export class Panel {
       if (this.#logs.lines.length && input.stream !== this.#logs.stream) await this.#flushLogs();
       this.#logs.lines.push(...lines.map((l) => l.slice(0, 4096)));
       this.#logs.stream = input.stream;
-      if (this.#logs.lines.length >= 1000 || bytes(this.#logs.lines) > panelLimits.itemBytes / 2)
+      if (this.#logs.lines.length >= 1000 || bytes(this.#logs.lines) > cardLimits.itemBytes / 2)
         return this.#flushLogs();
       this.#logs.timer ??= setTimeout(() => void this.#flushLogs().catch(() => {}), LOG_BATCH_MS);
       return;
@@ -305,7 +305,7 @@ export class Panel {
     const { signal } = options;
     let wake: (() => void) | undefined;
     const unsubscribe = live.subscribe((event) => {
-      if (event.type === 'open' || ('panel' in event && event.panel === this.id)) wake?.();
+      if (event.type === 'open' || ('card' in event && event.card === this.id)) wake?.();
     });
     const abort = () => wake?.();
     signal?.addEventListener('abort', abort);
@@ -358,7 +358,7 @@ export class Panel {
       if (item.locked || item.unverified)
         throw new HeraldError('The answer could not be verified.', 502, this.id);
       if (item.kind === 'decline') throw new HeraldError('Request declined.', 410, this.id);
-      const event = item.payload as PanelEvent;
+      const event = item.payload as CardEvent;
       if (event.type !== 'submit') throw new HeraldError('Malformed answer.', 502, this.id);
       return { ...(event.action && { action: event.action }), values: event.value as T, item };
     };
@@ -386,7 +386,7 @@ export class Panel {
     await this.flush();
     await this.#ctx.request(path(this.id) + '/close', {});
   }
-  /** Deletes the panel; pending writes are dropped. */
+  /** Deletes the card; pending writes are dropped. */
   async remove(): Promise<void> {
     this.#writes.cancel();
     clearTimeout(this.#logs.timer);

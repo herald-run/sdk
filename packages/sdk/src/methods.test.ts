@@ -16,7 +16,7 @@ it('waits out Retry-After, even for unkeyed writes the server rejected unprocess
       Response.json({ error: 'Slow down.' }, { status: 429, headers: { 'Retry-After': '2' } }),
     )
     .mockResolvedValueOnce(Response.json({ ok: true }));
-  const result = client().request('/panels/p/close', {});
+  const result = client().request('/cards/p/close', {});
   await vi.advanceTimersByTimeAsync(1999);
   expect(fetch).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(1);
@@ -32,16 +32,16 @@ it('checks status and content type before parsing JSON', async () => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => html());
   const herald = new Herald({ url: 'https://herald.test' });
   // Unkeyed writes never retry a 5xx.
-  await expect(herald.request('/panels/p/close', {})).rejects.toMatchObject({
+  await expect(herald.request('/cards/p/close', {})).rejects.toMatchObject({
     status: 502,
     message: 'Herald request failed (502).',
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     async () => new Response('<html>Portal</html>', { headers: { 'Content-Type': 'text/html' } }),
   );
-  await expect(herald.request('/panels')).rejects.toBeInstanceOf(HeraldError);
+  await expect(herald.request('/cards')).rejects.toBeInstanceOf(HeraldError);
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-  expect(await herald.request('/panels/p', undefined, { method: 'DELETE' })).toBeUndefined();
+  expect(await herald.request('/cards/p', undefined, { method: 'DELETE' })).toBeUndefined();
 });
 it('leaves retries to callers that opt out', async () => {
   const keyed = await keyedClient();
@@ -51,7 +51,7 @@ it('leaves retries to callers that opt out', async () => {
       Response.json({ error: 'Slow down.' }, { status: 429, headers: { 'Retry-After': '1' } }),
     );
   await expect(
-    keyed.request('/panels/p/items', {}, { idempotencyKey: 'k', retry: false }),
+    keyed.request('/cards/p/items', {}, { idempotencyKey: 'k', retry: false }),
   ).rejects.toMatchObject({ status: 429, retryAfter: 1 });
   expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -91,5 +91,5 @@ it('passes change-feed tombstones through unopened', async () => {
   const herald = await keyedClient();
   const tombstone = { id: 'gone', rev: 3, deleted: true };
   vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([tombstone]));
-  expect(await herald.panels({ after: 2, tombstones: 1 })).toEqual([tombstone]);
+  expect(await herald.cards({ after: 2, tombstones: 1 })).toEqual([tombstone]);
 });

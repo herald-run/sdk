@@ -1,13 +1,13 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { PanelEventDelivery } from './schema/index.js';
-/** Checks a signed `panel.event` webhook (a wake) and returns its body; lease the panel next. */
+import type { CardEventDelivery } from './schema/index.js';
+/** Checks a signed `card.event` webhook (a wake) and returns its body; lease the card next. */
 export function verifyWebhook(
   body: string,
   timestamp: string,
   signature: string,
   secret: string,
   tolerance = 300,
-): PanelEventDelivery {
+): CardEventDelivery {
   if (
     !/^\d+$/.test(timestamp) ||
     Math.abs(Date.now() / 1000 - Number(timestamp)) > tolerance ||
@@ -24,9 +24,9 @@ export function verifyWebhook(
     throw new Error('Invalid webhook signature.');
   const event = JSON.parse(body);
   if (
-    event?.type !== 'panel.event' ||
+    event?.type !== 'card.event' ||
     typeof event.id !== 'string' ||
-    typeof event.panel !== 'string'
+    typeof event.card !== 'string'
   )
     throw new Error('Invalid webhook event.');
   return event;

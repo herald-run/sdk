@@ -1,88 +1,77 @@
 import { z } from 'zod';
 import { actionSchema } from './actions';
 import { sealedEnvelopeSchema } from './e2ee';
-import {
-  checkItemSchema,
-  elementTreeSchema,
-  listRowSchema,
-  tableColumnsSchema,
-  tableRowsSchema,
-} from './elements';
-import { fieldsSchema, validateAnswers } from './forms';
-import { reviewBlockSchema, reviewImageTypes } from './review';
+import { elementTreeSchema, listRowSchema, tableColumnsSchema, textTones } from './elements';
+import { fieldsSchema, validateAnswers, type Field } from './forms';
+import { reviewBlockSchema, reviewImageTypes, type ReviewBlock } from './review';
 import { requestTypeSchema } from './session';
 
-/** A panel is one item on the canvas: its type picks the template that renders it. */
-export const panelTypes = [
-  'message',
-  'request',
-  'chat',
-  'agent',
-  'list',
-  'checklist',
-  'table',
-  'metric',
-  'progress',
-  'launcher',
-  'custom',
-] as const;
-export type PanelType = (typeof panelTypes)[number];
-/** `open` panels need the person; a request leaves `open` once answered, declined, closed or expired. */
-export const panelStatuses = ['open', 'answered', 'declined', 'closed', 'expired'] as const;
-export type PanelStatus = (typeof panelStatuses)[number];
-export const panelLimits = {
-  /** Plaintext JSON of a panel's state. */
+/** A card is the only thing on the board; its kind picks the template. A message that asks is a request. */
+export const cardKinds = ['message', 'chat', 'agent', 'list', 'stat', 'custom'] as const;
+export type CardKind = (typeof cardKinds)[number];
+/** `open` cards need the person; a request leaves `open` once answered, declined, closed or expired. */
+export const cardStatuses = ['open', 'answered', 'declined', 'closed', 'expired'] as const;
+export type CardStatus = (typeof cardStatuses)[number];
+export const cardLimits = {
+  /** Plaintext JSON of a card's state. */
   stateBytes: 131_072,
   /** Plaintext JSON of an item. */
   itemBytes: 65_536,
   /** Plaintext JSON of a live frame. */
   liveBytes: 4096,
-  /** Live frames per second per panel. */
+  /** Live frames per second per card. */
   liveRate: 10,
-  cssBytes: 16_384,
   tags: 4,
-  /** Panels per page of `GET /panels`. */
+  /** Cards per page of `GET /cards`. */
   page: 100,
 };
-/** Panel errors: a state write against an old revision, or an answer to a closed request. */
-export const panelErrors = {
-  stale: 'PANEL_STALE',
-  closed: 'PANEL_CLOSED',
-  layoutStale: 'LAYOUT_STALE',
+/** Card errors: a state write against an old revision, an answer to a closed request, a stale board. */
+export const cardErrors = {
+  stale: 'CARD_STALE',
+  closed: 'CARD_CLOSED',
+  boardStale: 'BOARD_STALE',
 } as const;
 
-/** Sizes are in units: one unit is a default grid cell, about 88 px on any device. */
+/** Grids are 2 to 16 cells each way. */
+export const gridLimits = { min: 2, max: 16 };
+/** A size in grid cells. */
 export const sizeSchema = z
-  .object({ w: z.number().int().min(1).max(12), h: z.number().int().min(1).max(12) })
+  .object({
+    w: z.number().int().min(1).max(gridLimits.max),
+    h: z.number().int().min(1).max(gridLimits.max),
+  })
   .strict();
 export type Size = z.infer<typeof sizeSchema>;
-export type SizeRange = { min: Size; default: Size; max: Size };
-export const sizeHints = ['s', 'm', 'l', 'wide'] as const;
-export type SizeHint = (typeof sizeHints)[number];
-const range = (min: string, def: string, max: string): SizeRange => {
-  const size = (s: string) => ({ w: Number(s.split('x')[0]), h: Number(s.split('x')[1]) });
-  return { min: size(min), default: size(def), max: size(max) };
-};
-/** Allowed sizes per type; requests depend on their template, custom panels declare theirs. */
-export const panelSizes: Record<Exclude<PanelType, 'request'>, SizeRange> = {
-  message: range('2x1', '4x2', '8x5'),
-  chat: range('2x1', '4x1', '8x6'),
-  agent: range('1x1', '1x1', '4x2'),
-  list: range('2x2', '4x2', '8x6'),
-  checklist: range('2x2', '4x2', '8x6'),
-  table: range('4x2', '4x3', '12x6'),
-  metric: range('2x1', '2x1', '4x2'),
-  progress: range('2x1', '4x1', '8x2'),
-  launcher: range('2x1', '4x1', '8x3'),
-  custom: range('1x1', '4x2', '12x12'),
-};
 export const requestTemplates = ['actions', 'choice', 'media', 'form'] as const;
 export type RequestTemplate = (typeof requestTemplates)[number];
-export const requestSizes: Record<RequestTemplate, SizeRange> = {
-  actions: range('3x2', '4x2', '8x3'),
-  choice: range('3x2', '4x3', '8x5'),
-  media: range('3x3', '4x4', '8x6'),
-  form: range('3x2', '4x2', '8x3'),
+/** What sizes a card: a request's template, else its kind. */
+export type SizeClass = CardKind | RequestTemplate;
+const wh = (w: number, h: number): Size => ({ w, h });
+/** The smallest size per kind and request template; custom cards may declare their own `min`. */
+export const MIN_SIZE: Record<SizeClass, Size> = {
+  agent: wh(1, 1),
+  chat: wh(1, 1),
+  stat: wh(1, 1),
+  message: wh(2, 1),
+  list: wh(2, 2),
+  custom: wh(1, 1),
+  actions: wh(2, 2),
+  choice: wh(2, 2),
+  media: wh(2, 2),
+  form: wh(2, 2),
+};
+/** The size when neither the person nor the agent set one (see `defaultSize` for exceptions). */
+export const DEFAULT_SIZE: Record<SizeClass, Size> = {
+  agent: wh(2, 1),
+  chat: wh(2, 2),
+  stat: wh(2, 2),
+  message: wh(4, 2),
+  list: wh(4, 2),
+  custom: wh(4, 2),
+  actions: wh(4, 2),
+  choice: wh(4, 2),
+  media: wh(4, 4),
+  form: wh(4, 2),
 };
 
 export const attachmentSchema = z.object({
@@ -92,7 +81,7 @@ export const attachmentSchema = z.object({
   type: z.string().max(120),
 });
 export type Attachment = z.infer<typeof attachmentSchema>;
-/** The agent a panel or message is sent as: its key and the name it had when sent. */
+/** The agent a card or message is sent as: its key and the name it had when sent. */
 export const messageSenderSchema = z.object({
   key: z.string().regex(/^[\w.-]{1,64}$/),
   name: z
@@ -104,77 +93,82 @@ export type MessageSender = z.infer<typeof messageSenderSchema>;
 const b64u = (n: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${n}}$`));
 /** An attachment with its file key, as sealed content carries it. */
 export const fileSchema = attachmentSchema.extend({ key: b64u(43) });
-export type PanelFile = z.infer<typeof fileSchema>;
+export type CardFile = z.infer<typeof fileSchema>;
 export const tagSchema = z.string().regex(/^[\w.-]{1,40}$/);
-/** A panel's sealed state. Only the owner writes it, as a whole, guarded by its revision. */
-export const panelStateSchema = z.object({
+/** A card's sealed state. Only the owner writes it, as a whole, guarded by its revision. */
+export const cardStateSchema = z.object({
   title: z.string().trim().min(1).max(180),
   /** Markdown. */
   body: z.string().max(50_000).optional(),
   /** The agent's size hint; a size the person sets wins. */
-  size: z.enum(sizeHints).optional(),
-  /** Custom panels: the allowed sizes, within 1×1 to 12×12. */
-  sizes: z.object({ min: sizeSchema, default: sizeSchema, max: sizeSchema }).strict().optional(),
-  /** Template data; built-in types use the shapes in `panelDataSchemas`. */
+  size: sizeSchema.optional(),
+  /** Custom cards: the smallest size their face fits. */
+  min: sizeSchema.optional(),
+  /** Template data; built-in kinds use the shapes in `cardDataSchemas`. */
   data: z.record(z.string(), z.unknown()).default({}),
-  compact: elementTreeSchema.optional(),
+  /** Custom cards: the face, and optionally the detail (else the face at full width). */
+  face: elementTreeSchema.optional(),
   detail: elementTreeSchema.optional(),
-  css: z.string().max(panelLimits.cssBytes).optional(),
-  /** Images, tables and code shown with a request; the first shows in its compact view. */
+  /** Images, tables and code shown with a request; the first shows on its face. */
   media: z.array(reviewBlockSchema).max(10).optional(),
   fields: fieldsSchema.optional(),
   actions: z.array(actionSchema).min(1).max(8).optional(),
   requiresReview: z.boolean().optional(),
   files: z.array(fileSchema).max(10).optional(),
-  /** Agent tags; areas filter on them. */
-  tags: z.array(tagSchema).max(panelLimits.tags).optional(),
+  /** Agent tags; regions filter on them. */
+  tags: z.array(tagSchema).max(cardLimits.tags).optional(),
   /** The agent of the owning connection that sent it, with its name then. */
   as: messageSenderSchema.optional(),
 });
-export type PanelState = z.infer<typeof panelStateSchema>;
-export type PanelStateInput = z.input<typeof panelStateSchema>;
+export type CardState = z.infer<typeof cardStateSchema>;
+export type CardStateInput = z.input<typeof cardStateSchema>;
 
 const loose = <T extends z.ZodRawShape>(shape: T) => z.looseObject(shape);
-/** `data` of the built-in types; templates bind to these keys. Extra keys are kept. */
-export const panelDataSchemas: Partial<Record<PanelType, z.ZodType>> = {
+export const agentStatuses = ['idle', 'working', 'busy', 'blocked', 'error', 'offline'] as const;
+/** `data` of the built-in kinds; templates bind to these keys. Extra keys are kept. */
+export const cardDataSchemas: Partial<Record<CardKind, z.ZodType>> = {
   agent: loose({
     name: z.string().max(80).optional(),
-    status: z.enum(['idle', 'working', 'busy', 'blocked', 'error', 'offline']).optional(),
+    status: z.enum(agentStatuses).optional(),
     task: z.string().max(300).optional(),
     about: z.string().max(2000).optional(),
-    section: z.string().max(60).optional(),
+    /** Request types the person can start from the agent's detail. */
+    types: z.array(requestTypeSchema).max(20).optional(),
   }),
-  list: loose({ rows: z.array(listRowSchema).max(500).default([]) }),
-  checklist: loose({ items: z.array(checkItemSchema).max(200).default([]) }),
-  table: loose({ columns: tableColumnsSchema.default([]), rows: tableRowsSchema.default([]) }),
-  metric: loose({
-    value: z.union([z.number().finite(), z.string().max(40)]),
+  /** Rows; `check` makes them checkable, `columns` a table (rows then carry `cells`). */
+  list: loose({
+    rows: z.array(listRowSchema).max(500).default([]),
+    check: z.boolean().optional(),
+    columns: tableColumnsSchema.optional(),
+  }),
+  /** A value with a meter (0 to 1, null while indeterminate) or a comparison line. */
+  stat: loose({
+    value: z.union([z.number().finite(), z.string().max(40)]).optional(),
     label: z.string().max(120).optional(),
-    delta: z.string().max(20).optional(),
-    tone: z.enum(['neutral', 'success', 'warning', 'danger']).optional(),
+    unit: z.string().max(20).optional(),
+    meter: z.number().min(0).max(1).nullable().optional(),
+    compare: z.string().max(80).optional(),
+    tone: z.enum(textTones).optional(),
     spark: z.array(z.number().finite()).max(200).optional(),
-  }),
-  progress: loose({
-    value: z.number().min(0).max(1).nullable().default(null),
-    status: z.enum(['running', 'completed', 'failed', 'cancelled']).default('running'),
-    label: z.string().max(120).optional(),
-  }),
-  launcher: loose({
-    runner: z.string().max(80).optional(),
-    types: z.array(requestTypeSchema).min(1).max(20),
+    status: z.enum(['running', 'completed', 'failed', 'cancelled']).optional(),
   }),
 };
-const only = (types: PanelType[], type: PanelType) => types.includes(type);
-/** The state schema for one type: its data shape plus the rules that tie fields to files. */
-export function panelStateSchemaFor(type: PanelType) {
-  return panelStateSchema.superRefine((s, ctx) => {
+/** A message with fields or actions asks the person: it is a request. */
+export const isRequest = (s: Pick<CardState, 'fields' | 'actions'>) =>
+  !!(s.fields?.length || s.actions?.length);
+/** The state schema for one kind: its data shape plus the rules that tie fields to files. */
+export function cardStateSchemaFor(kind: CardKind) {
+  return cardStateSchema.superRefine((s, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
-    const data = panelDataSchemas[type]?.safeParse(s.data);
-    if (data && !data.success) issue(`Invalid ${type} data: ${data.error.issues[0]?.message}`);
-    if (type === 'custom' && !s.compact) issue('Custom panels need a compact tree.');
-    if (s.sizes && type !== 'custom') issue('Only custom panels declare sizes.');
-    if ((s.fields || s.actions || s.requiresReview) && !only(['request'], type))
-      issue('Only requests carry fields and actions.');
+    const data = cardDataSchemas[kind]?.safeParse(s.data);
+    if (data && !data.success) issue(`Invalid ${kind} data: ${data.error.issues[0]?.message}`);
+    if (kind === 'custom' && !s.face) issue('Custom cards need a face.');
+    if (kind !== 'custom' && (s.min || s.face || s.detail))
+      issue('Only custom cards declare min, face and detail.');
+    if (s.min && s.size && (s.size.w < s.min.w || s.size.h < s.min.h))
+      issue('The size must be at least min.');
+    if ((s.fields || s.actions || s.requiresReview) && kind !== 'message')
+      issue('Only messages carry fields and actions.');
     const files = s.files || [];
     for (const block of s.media || []) {
       if (block.type === 'json') {
@@ -209,54 +203,66 @@ export function panelStateSchemaFor(type: PanelType) {
     }
   });
 }
-/** Parses a state for a type, or throws with the first problem. */
-export function parsePanelState(type: PanelType, state: unknown): PanelState {
-  const parsed = panelStateSchemaFor(type).safeParse(state);
+/** Parses a state for a kind, or throws with the first problem. */
+export function parseCardState(kind: CardKind, state: unknown): CardState {
+  const parsed = cardStateSchemaFor(kind).safeParse(state);
   if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
   return parsed.data;
 }
 
 const choiceTypes = ['select', 'multiselect', 'boolean'];
+const options = (f: Field) => (f.type === 'boolean' ? 2 : (f.options?.length ?? 0));
+/** One single, multiple or boolean choice with at most 6 options. */
+const oneChoice = (fields: Field[]) =>
+  fields.length === 1 && choiceTypes.includes(fields[0]!.type) && options(fields[0]!) <= 6;
+/** An image, a table of at most 4 rows, or at most 6 lines of code. */
+const smallMedia = (b: ReviewBlock) =>
+  b.type === 'image' || (b.type === 'table' ? b.rows.length <= 4 : b.text.split('\n').length <= 6);
+type Asks = Pick<CardState, 'fields' | 'actions' | 'media' | 'requiresReview'>;
 /** The request template that renders a request's state. */
-export function requestTemplate(
-  s: Pick<PanelState, 'fields' | 'actions' | 'media' | 'requiresReview'>,
-): RequestTemplate {
+export function requestTemplate(s: Asks): RequestTemplate {
   const fields = s.fields || [];
   const actions = s.actions?.length || 0;
-  const choice = (f: NonNullable<PanelState['fields']>[number]) =>
-    choiceTypes.includes(f.type) && (f.type === 'boolean' || (f.options?.length || 0) <= 5);
-  const review = s.requiresReview || s.media?.some((b) => b.requiresReview);
-  if (review) return 'form';
-  if (
-    s.media?.length &&
-    actions <= 3 &&
-    (!fields.length || (fields.length === 1 && choice(fields[0]!)))
-  )
-    return 'media';
+  if (s.requiresReview || s.media?.some((b) => b.requiresReview)) return 'form';
+  if (s.media?.length)
+    return s.media.length === 1 &&
+      smallMedia(s.media[0]!) &&
+      actions <= 3 &&
+      (!fields.length || oneChoice(fields))
+      ? 'media'
+      : 'form';
   if (!fields.length && actions >= 1 && actions <= 3) return 'actions';
-  if (
-    fields.length &&
-    fields.every((f) => choiceTypes.includes(f.type)) &&
-    (fields.length > 1 || choice(fields[0]!))
-  )
-    return 'choice';
+  if (!actions && oneChoice(fields)) return 'choice';
   return 'form';
 }
-/** The sizes a panel may take. */
-export function sizeRange(type: PanelType, s: Partial<PanelState> = {}): SizeRange {
-  if (type === 'request') return requestSizes[requestTemplate(s)];
-  if (type === 'custom' && s.sizes) return s.sizes;
-  return panelSizes[type];
+type Sized = Partial<Asks & Pick<CardState, 'data' | 'size' | 'min'>>;
+/** A request's template, else the card's kind. */
+export const sizeClass = (kind: CardKind, s: Sized = {}): SizeClass =>
+  kind === 'message' && isRequest(s) ? requestTemplate(s) : kind;
+/** The smallest size a card takes. */
+export const minSize = (kind: CardKind, s: Sized = {}): Size =>
+  (kind === 'custom' && s.min) || MIN_SIZE[sizeClass(kind, s)];
+/** The kind's default: choices with 4 to 6 options are 4×3, a stat with only a value 2×1. */
+export function defaultSize(kind: CardKind, s: Sized = {}): Size {
+  const c = sizeClass(kind, s);
+  if (c === 'choice' && options(s.fields![0]!) > 3) return wh(4, 3);
+  const d = s.data || {};
+  if (c === 'stat' && d.meter === undefined && !d.compare && !d.spark) return wh(2, 1);
+  return DEFAULT_SIZE[c];
 }
-/** The size for a hint: `s` the minimum, `m` the default, `l` the maximum, `wide` the widest default. */
-export function hintedSize(r: SizeRange, hint?: SizeHint): Size {
-  if (hint === 's') return r.min;
-  if (hint === 'l') return r.max;
-  if (hint === 'wide') return { w: r.max.w, h: r.default.h };
-  return r.default;
-}
+/** At least `min`, then at most `bounds` (the region's width and the grid's rows), which win. */
+export const clampSize = (size: Size, min: Size, bounds: Size): Size => ({
+  w: Math.max(1, Math.min(Math.max(size.w, min.w), bounds.w)),
+  h: Math.max(1, Math.min(Math.max(size.h, min.h), bounds.h)),
+});
+/** The size a card shows at: the person's, else the agent's hint, else the default, clamped. */
+export const cardSize = (kind: CardKind, s: Sized, bounds: Size, person?: Size): Size =>
+  clampSize(person ?? s.size ?? defaultSize(kind, s), minSize(kind, s), bounds);
 
-/** Items: an append-only, sealed stream per panel. `answer` and `decline` end an open request. */
+/**
+ * Items: an append-only, sealed stream per card. `answer` and `decline` end an open request; they
+ * are separate kinds so the server can set the status without opening the payload.
+ */
 export const itemKinds = [
   'message',
   'log',
@@ -271,10 +277,10 @@ export const itemKinds = [
 export type ItemKind = (typeof itemKinds)[number];
 /** Item kinds only the person sends. */
 export const personItemKinds: ItemKind[] = ['event', 'answer', 'decline'];
-/** Item kinds only the panel's owner sends. */
+/** Item kinds only the card's owner sends. */
 export const ownerItemKinds: ItemKind[] = ['log', 'row'];
 export const logLineSchema = z.string().max(4096);
-/** Sealed payloads of the kinds that are not events (see `panelEventSchema`). */
+/** Sealed payloads of the kinds that are not events (see `cardEventSchema`). */
 export const itemPayloadSchemas = {
   message: z.object({
     text: z.string().max(50_000),
@@ -292,8 +298,8 @@ export const itemPayloadSchemas = {
     remove: z.boolean().optional(),
   }),
   pin: z.object({ item: z.string().uuid(), remove: z.boolean().optional() }),
-  /** A list row, or a table row's cells. */
-  row: z.object({ row: z.union([listRowSchema, tableRowsSchema.element]) }),
+  /** A list row; table rows carry `cells`. */
+  row: z.object({ row: listRowSchema }),
 };
 
 // Wire shapes. The server stores sealed parts opaquely and sees only these fields.
@@ -307,24 +313,24 @@ const sealedWithin = (bytes: number, recipients = 16) =>
     // Base64url of the plaintext plus the AEAD tag, with room for the payload version.
     ct: sealedEnvelopeSchema.shape.ct.max(Math.ceil(((bytes + 64) * 4) / 3)),
   });
-export const panelEnvelopeSchema = sealedWithin(panelLimits.stateBytes);
-export const itemEnvelopeSchema = sealedWithin(panelLimits.itemBytes, 64);
-export const liveEnvelopeSchema = sealedWithin(panelLimits.liveBytes, 64);
+export const cardEnvelopeSchema = sealedWithin(cardLimits.stateBytes);
+export const itemEnvelopeSchema = sealedWithin(cardLimits.itemBytes, 64);
+export const liveEnvelopeSchema = sealedWithin(cardLimits.liveBytes, 64);
 const fileIds = z.array(uuid).max(30).default([]);
 /**
- * `POST /panels`: creates a panel, or replaces the state of the caller's panel with the same `key`
- * (its ID is derived from the key, so a repeat is idempotent). Sealed as `ctx.t = "panel"`.
- * Returns the owner's `PanelRecord`.
+ * `POST /cards`: creates a card, or replaces the state of the caller's card with the same `key`
+ * (its ID is derived from the key, so a repeat is idempotent). Sealed as `ctx.t = "card"`.
+ * Returns the owner's `CardRecord`.
  */
-export const panelCreateSchema = z
+export const cardCreateSchema = z
   .object({
     id: uuid,
-    /** Keyed digest of the caller's panel key. */
+    /** Keyed digest of the caller's card key. */
     key: b64u(43).optional(),
-    type: z.enum(panelTypes),
+    kind: z.enum(cardKinds),
     status: z.literal('open').optional(),
     deadline: iso.optional(),
-    /** Push on create; the default for `message` and `request`. */
+    /** Push on create; the default for messages. */
     notify: z.boolean().optional(),
     parent: uuid.optional(),
     /** Extra members beyond the person and the owner, for group chats. */
@@ -335,31 +341,31 @@ export const panelCreateSchema = z
     secret: z.literal(true).optional(),
     /** Uploaded files the sealed state references. */
     files: fileIds,
-    sealed: panelEnvelopeSchema,
+    sealed: cardEnvelopeSchema,
   })
   .strict();
-export type PanelCreate = z.input<typeof panelCreateSchema>;
+export type CardCreate = z.input<typeof cardCreateSchema>;
 /**
- * `PUT /panels/:id/state`: a full replace. `rev` is the state revision the writer read; an older
- * one fails with 409 `PANEL_STALE`. `itemsSeq` is the last item the new state folds in.
+ * `PUT /cards/:id/state`: a full replace. `rev` is the state revision the writer read; an older
+ * one fails with 409 `CARD_STALE`. `itemsSeq` is the last item the new state folds in.
  */
 export const stateWriteSchema = z
   .object({
-    sealed: panelEnvelopeSchema,
+    sealed: cardEnvelopeSchema,
     rev: z.number().int().nonnegative(),
     itemsSeq: z.number().int().nonnegative().optional(),
     files: fileIds,
   })
   .strict();
 export type StateWrite = z.input<typeof stateWriteSchema>;
-/** What a panel write returns: the panel's change revision and its state revision. */
-export interface PanelWriteResult {
+/** What a card write returns: the card's change revision and its state revision. */
+export interface CardWriteResult {
   id: string;
   rev: number;
   stateRev: number;
 }
 /**
- * `POST /panels/:id/items` (with `Idempotency-Key`). Sealed as `ctx.t = "item"`. An `answer` may
+ * `POST /cards/:id/items` (with `Idempotency-Key`). Sealed as `ctx.t = "item"`. An `answer` may
  * carry `secrets` sealed to the owner only, which it collects once.
  */
 export const itemAppendSchema = z
@@ -384,7 +390,7 @@ export const itemAppendSchema = z
     'Only answers carry secrets.',
   );
 export type ItemAppend = z.input<typeof itemAppendSchema>;
-/** `POST /panels/:id/live`: never stored. `patch` and `presence` are sealed as `ctx.t = "live"`. */
+/** `POST /cards/:id/live`: never stored. `patch` and `presence` are sealed as `ctx.t = "live"`. */
 export const liveFrameSchema = z
   .object({
     kind: z.enum(['patch', 'presence', 'typing', 'stop']),
@@ -398,54 +404,54 @@ export const liveFrameSchema = z
     'Patch and presence frames are sealed; typing and stop are not.',
   );
 export type LiveFrame = z.input<typeof liveFrameSchema>;
-/** `PATCH /panels/:id`: the person's own flags. */
-export const panelFlagsSchema = z
+/** `PATCH /cards/:id`: the person's own flags; `archived` hides a card from the board. */
+export const cardFlagsSchema = z
   .object({ archived: z.boolean(), muted: z.boolean(), pinned: z.boolean() })
   .partial()
   .strict();
-/** `POST /panels/read`. */
+/** `POST /cards/read`. */
 export const readMarksSchema = z.object({ ids: z.array(uuid).min(1).max(500) }).strict();
 
-/** `GET /panels`, `GET /panels/:id`: metadata in the clear, state sealed, the caller's flags. */
-export interface PanelRecord {
+/** `GET /cards`, `GET /cards/:id`: metadata in the clear, state sealed, the caller's flags. */
+export interface CardRecord {
   id: string;
   /** Present on the owner's view only. */
   key?: string;
-  type: PanelType;
+  kind: CardKind;
   owner: string;
   members: string[];
-  status?: PanelStatus;
+  status?: CardStatus;
   deadline?: string;
   notify: boolean;
   parent?: string;
   team?: string;
   secret?: boolean;
   secretDelivery?: 'offered' | 'claimed' | 'ready' | 'received';
-  state: z.infer<typeof panelEnvelopeSchema> | null;
+  state: z.infer<typeof cardEnvelopeSchema> | null;
   stateRev: number;
   /** The last item the state folds in. */
   itemsSeq: number;
   lastSeq: number;
-  /** Bumped by notifying writes; the panel is unread while `alert > read`. */
+  /** Bumped by notifying writes; the card is unread while `alert > read`. */
   alert: number;
   read: number;
   archived: boolean;
   muted: boolean;
   pinnedAt?: string;
-  /** The change feed position (`GET /panels?after=rev`). */
+  /** The change feed position (`GET /cards?after=rev`). */
   rev: number;
   createdAt: string;
   lastAt: string;
   expiresAt?: string;
 }
-export interface PanelTombstone {
+export interface CardTombstone {
   id: string;
   rev: number;
   deleted: true;
 }
-/** `GET /panels/:id/items?after=seq|before=seq`. */
+/** `GET /cards/:id/items?after=seq|before=seq`. */
 export interface ItemRecord {
-  panel: string;
+  card: string;
   seq: number;
   id: string;
   kind: ItemKind;
@@ -489,9 +495,9 @@ export function diffPatch(from: unknown, to: unknown): unknown {
   }
   return patch;
 }
-/** A panel as a client sees it: state opened and checked, or flagged when it could not be. */
-export type PanelView = Omit<PanelRecord, 'state'> & {
-  state?: PanelState;
+/** A card as a client sees it: state opened and checked, or flagged when it could not be. */
+export type CardView = Omit<CardRecord, 'state'> & {
+  state?: CardState;
   e2ee?: boolean;
   /** This client holds no key for the state. */
   locked?: boolean;

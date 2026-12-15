@@ -12,12 +12,12 @@ import {
   type SealedStep,
 } from '../fixtures/contracts';
 import { b64u, keyringKeys, open, openFile, parseToken, sealedSize } from './e2ee/index';
-import { Herald, HeraldError, type Panel } from './index';
+import { Herald, HeraldError, type Card } from './index';
 afterEach(() => vi.restoreAllMocks());
 type Args = { body: never; key?: string; id: string };
 /** Every SDK step of the shared contract fixtures without content, as this client makes it. */
 const calls: Record<string, (h: Herald, a: Args) => Promise<unknown>> = {
-  'get-missing': (h, a) => h.getPanel(a.id),
+  'get-missing': (h, a) => h.getCard(a.id),
   account: (h) => h.account(),
   keys: (h) => h.keys(),
   integrations: (h) => h.integrations(),
@@ -120,20 +120,20 @@ type Calls = Record<
   (h: Herald, s: SealedStep, id: string, key?: string) => Promise<unknown>
 >;
 /** The keyed client's call for every `e2ee` step. */
-let note: Panel, request: Panel;
-const view = async (panel: Promise<Panel>) => (await panel).view;
+let note: Card, request: Card;
+const view = async (card: Promise<Card>) => (await card).view;
 const sealedCalls: Calls = {
   keys: (h) => h.keys(),
   upload: (h) => h.upload('notes.txt', new TextEncoder().encode('hello'), 'text/plain'),
   send: async (h, s) => (note = await h.send(s.input as never)).view,
-  ask: (h, s) => view(h.askPanel(s.input as never)),
-  get: async (h, _, id) => (request = await h.getPanel(id)).view,
+  ask: (h, s) => view(h.askCard(s.input as never)),
+  get: async (h, _, id) => (request = await h.getCard(id)).view,
   items: () => request.items(),
-  'get-tampered': (h, _, id) => view(h.getPanel(id)),
-  'get-locked': (h, _, id) => view(h.getPanel(id)),
-  'get-replayed': (h, _, id) => view(h.getPanel(id)),
-  'get-unsealed': (h, _, id) => view(h.getPanel(id)),
-  'send-secret-form': (h, s) => view(h.askPanel(s.input as never)),
+  'get-tampered': (h, _, id) => view(h.getCard(id)),
+  'get-locked': (h, _, id) => view(h.getCard(id)),
+  'get-replayed': (h, _, id) => view(h.getCard(id)),
+  'get-unsealed': (h, _, id) => view(h.getCard(id)),
+  'send-secret-form': (h, s) => view(h.askCard(s.input as never)),
   'collect-secrets': (h, _, id) => h.revealSecrets(id),
   'append-log': async (_, s) => {
     await note.append(s.input as never);
@@ -199,7 +199,7 @@ it('replays the keyed scenario: seals requests, opens responses', async () => {
       });
       expect(opened, step.name).toEqual(payload);
       expect({ ...mine.ctx, id: 0 }, step.name).toEqual({ ...theirs.ctx, id: 0 });
-      // A new panel's or item's ID is random and bound into its context.
+      // A new card's or item's ID is random and bound into its context.
       if ('id' in mine.ctx && 'id' in body) {
         expect(body.id, step.name).toBe(mine.ctx.id);
         body.id = want.id;

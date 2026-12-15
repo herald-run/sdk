@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { Coalescer, COALESCE_MS, LOG_BATCH_MS, Panel, type PanelState } from './index';
+import { Coalescer, COALESCE_MS, LOG_BATCH_MS, Card, type CardState } from './index';
 afterEach(() => vi.useRealTimers());
-const state = (data: object, title = 'T') => ({ title, data }) as PanelState;
+const state = (data: object, title = 'T') => ({ title, data }) as CardState;
 function coalescer() {
   const io = {
-    store: vi.fn<(s: PanelState) => Promise<void>>(async () => {}),
+    store: vi.fn<(s: CardState) => Promise<void>>(async () => {}),
     live: vi.fn<(patch: unknown) => Promise<void>>(async () => {}),
   };
   return { io, c: new Coalescer(io) };
@@ -60,18 +60,18 @@ it('batches log lines every 10 s, at 1000 lines or on a stream change', async ()
     sealItem: async (...[, kind, payload]: unknown[]) => ({ kind, sealed: payload }),
   };
   const ctx = { request: request as never, keys: () => keys as never, live: () => ({}) as never };
-  const panel = new Panel(ctx, { id: 'p', type: 'agent', stateRev: 1, rev: 1 } as never);
+  const card = new Card(ctx, { id: 'p', kind: 'agent', stateRev: 1, rev: 1 } as never);
   const sent = () => request.mock.calls.map((c) => (c[1] as { sealed: unknown }).sealed);
-  await panel.append({ log: 'a' });
-  await panel.append({ log: ['b', 'c'] });
+  await card.append({ log: 'a' });
+  await card.append({ log: ['b', 'c'] });
   expect(request).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(LOG_BATCH_MS);
   expect(sent()).toEqual([{ lines: ['a', 'b', 'c'] }]);
-  await panel.append({ log: 'out', stream: 'stdout' });
-  await panel.append({ log: 'err', stream: 'stderr' });
+  await card.append({ log: 'out', stream: 'stdout' });
+  await card.append({ log: 'err', stream: 'stderr' });
   expect(sent()[1]).toEqual({ lines: ['out'], stream: 'stdout' });
-  await panel.append({ log: Array(1000).fill('x'), stream: 'stderr' });
+  await card.append({ log: Array(1000).fill('x'), stream: 'stderr' });
   expect((sent()[2] as { lines: string[] }).lines).toHaveLength(1001);
-  await panel.append({ row: { id: 'r', title: 'Row' } });
+  await card.append({ row: { id: 'r', title: 'Row' } });
   expect(sent()[3]).toEqual({ row: { id: 'r', title: 'Row' } });
 });

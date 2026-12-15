@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as e2ee from './e2ee/index';
-import { Herald, HeraldError, version, type KeyDirectory, type PanelRecord } from './index';
+import { Herald, HeraldError, version, type KeyDirectory, type CardRecord } from './index';
 import { KeyedSession } from './keyed';
-import type { PanelCreate } from './schema/index';
+import type { CardCreate } from './schema/index';
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -25,9 +25,9 @@ const directory: KeyDirectory = {
   workspace: { chain: W.chain, roster: W.roster },
 };
 const at = new Date().toISOString();
-/** What a server stores for a `POST /panels` body. */
-const stored = (body: PanelCreate, extra: Partial<PanelRecord> = {}): PanelRecord => ({
-  ...{ id: body.id, type: body.type, owner: 'a:integration', team: body.team, state: body.sealed },
+/** What a server stores for a `POST /cards` body. */
+const stored = (body: CardCreate, extra: Partial<CardRecord> = {}): CardRecord => ({
+  ...{ id: body.id, kind: body.kind, owner: 'a:integration', team: body.team, state: body.sealed },
   ...{ members: ['a:integration'], notify: true, stateRev: 1, itemsSeq: 0, lastSeq: 0, alert: 0 },
   ...{ read: 0, archived: false, muted: false, rev: 1, createdAt: at, lastAt: at },
   ...(body.status && { status: body.status }),
@@ -58,11 +58,11 @@ it('seals to the default team key, sends client headers and stores the pin', asy
     workspace: W.workspace,
     onPin: (p) => pins.push(p),
   });
-  const seen = serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/panels': echo });
+  const seen = serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/cards': echo });
   await herald.send({ title: 'Restart?' });
   const body = JSON.parse(seen[1].body!);
   expect(body.team).toBe('team-ops');
-  expect(body.sealed.ctx).toMatchObject({ t: 'panel', account: W.workspace, team: 'team-ops' });
+  expect(body.sealed.ctx).toMatchObject({ t: 'card', account: W.workspace, team: 'team-ops' });
   expect(body.sealed.to.map((t: { kid: string }) => t.kid)).toEqual([
     W.teams.ops[1],
     integration.kid,
@@ -87,56 +87,56 @@ it('reloads the keys and reseals once after a stale team key', async () => {
     ++posts === 1
       ? Response.json({ error: 'Stale.', code: 'E2EE_STALE_KEY' }, { status: 409 })
       : echo(body);
-  const seen = serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/panels': stale });
+  const seen = serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/cards': stale });
   await new Herald({ apiKey: token, url }).send({ title: 'Restart?' });
   expect(seen.map((s) => s.route)).toEqual([
     'GET /api/v1/keys',
-    'POST /api/v1/panels',
+    'POST /api/v1/cards',
     'GET /api/v1/keys',
-    'POST /api/v1/panels',
+    'POST /api/v1/cards',
   ]);
   const always = () => Response.json({ error: 'Stale.', code: 'E2EE_STALE_KEY' }, { status: 409 });
   vi.restoreAllMocks();
-  serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/panels': always });
+  serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/cards': always });
   await expect(new Herald({ apiKey: token, url }).send({ title: 'x' })).rejects.toThrow(
     HeraldError,
   );
 });
 
-it('opens answers only from members of the panel team', async () => {
+it('opens answers only from members of the card team', async () => {
   const ws = await e2ee.verifyWorkspace({ chain: W.chain, roster: W.roster }, W.fingerprint);
-  let record: PanelRecord | undefined;
+  let record: CardRecord | undefined;
   serve({
     'GET /api/v1/keys': directory,
-    'POST /api/v1/panels': (body?: string) => (record = echo(body)),
+    'POST /api/v1/cards': (body?: string) => (record = echo(body)),
   });
   const herald = new Herald({ apiKey: token, url });
-  const panel = await herald.askPanel({ title: 'Restart?', actions: ['Yes', 'No'] });
+  const card = await herald.askCard({ title: 'Restart?', actions: ['Yes', 'No'] });
   const answer = async (user: 'ana' | 'ben', team = 'team-ops') => {
     const keys = await e2ee.keyringKeys(W.keyrings[user]);
     const id = crypto.randomUUID();
     const signer = { kid: ws.members.get('user-' + user)!.kid, signPriv: keys.identity.signPriv };
-    const ctx = { t: 'item', account: W.workspace, team, panel: panel.id, id, kind: 'answer' };
+    const ctx = { t: 'item', account: W.workspace, team, card: card.id, id, kind: 'answer' };
     const payload = { type: 'submit', action: 'yes', value: {} };
     const to = [{ kid: integration.kid, box: integration.boxPub }];
     const sealed = await e2ee.seal({ payload, ctx, signer, to });
-    return { panel: panel.id, seq: 1, id, kind: 'answer', sender: 'h:user-' + user, at, sealed };
+    return { card: card.id, seq: 1, id, kind: 'answer', sender: 'h:user-' + user, at, sealed };
   };
   const items = [await answer('ana'), await answer('ben'), await answer('ana', 'team-all')];
   vi.restoreAllMocks();
   serve({
     'GET /api/v1/keys': directory,
-    [`GET /api/v1/panels/${panel.id}/items`]: { items },
-    [`GET /api/v1/panels/${panel.id}`]: () => record,
+    [`GET /api/v1/cards/${card.id}/items`]: { items },
+    [`GET /api/v1/cards/${card.id}`]: () => record,
   });
-  const [ana, ben, moved] = await (await herald.getPanel(panel.id)).items();
+  const [ana, ben, moved] = await (await herald.getCard(card.id)).items();
   expect(ana.payload).toMatchObject({ action: 'yes' });
-  // Ben is not in the ops team; an envelope for another team does not match the panel.
+  // Ben is not in the ops team; an envelope for another team does not match the card.
   expect(ben.unverified).toBe(true);
   expect(moved.unverified).toBe(true);
   // A record moved to another team no longer matches its envelope.
   record = { ...record!, team: 'team-all' };
-  expect((await new Herald({ apiKey: token, url }).getPanel(panel.id)).view.unverified).toBe(true);
+  expect((await new Herald({ apiKey: token, url }).getCard(card.id)).view.unverified).toBe(true);
 });
 
 it('fails closed on rolled-back rosters and personal directories', async () => {
@@ -145,31 +145,31 @@ it('fails closed on rolled-back rosters and personal directories', async () => {
     [{}, { ...directory, workspace: undefined }],
   ];
   for (const [change, keys] of cases) {
-    serve({ 'GET /api/v1/keys': keys, 'POST /api/v1/panels': echo });
+    serve({ 'GET /api/v1/keys': keys, 'POST /api/v1/cards': echo });
     const herald = new Herald({ apiKey: token, url, pin: { ...W.pin, ...change } });
     await expect(herald.send({ title: 'x' })).rejects.toThrow(e2ee.E2eeError);
     vi.restoreAllMocks();
   }
 });
 
-it('takes a panel team only from a verified envelope or its own send', async () => {
+it('takes a card team only from a verified envelope or its own send', async () => {
   const keyed = () => new KeyedSession(integration.seed, W.fingerprint, async () => directory);
   const k = keyed();
   const id = crypto.randomUUID();
-  const own = await k.sealPanel({ id, type: 'message' }, { title: 'x' });
+  const own = await k.sealCard({ id, kind: 'message' }, { title: 'x' });
   expect(await k.teamOf(id)).toBe('team-ops');
-  const record = stored({ id, type: 'message', team: own.team, sealed: own.sealed, files: [] });
-  expect((await keyed().openPanel(record)).state?.title).toBe('x');
+  const record = stored({ id, kind: 'message', team: own.team, sealed: own.sealed, files: [] });
+  expect((await keyed().openCard(record)).state?.title).toBe('x');
   // A team this connection is not certified for, or a wrong owner, records nothing.
   for (const bad of [
     { ...record, team: 'team-all' },
     { ...record, owner: 'h:user-ana' },
   ]) {
     const s = keyed();
-    expect((await s.openPanel(bad)).unverified).toBe(true);
+    expect((await s.openCard(bad)).unverified).toBe(true);
     await expect(s.teamOf(bad.id)).rejects.toThrow('The record has no team');
   }
-  // Secret receivers must be members of the panel's verified team.
+  // Secret receivers must be members of the card's verified team.
   const { claim, sig } = W.receiver;
   const receiver = {
     claimId: claim.claimId,
@@ -178,25 +178,19 @@ it('takes a panel team only from a verified envelope or its own send', async () 
     member: claim.member,
   };
   const r = keyed();
-  const panel = { ...record, id: claim.message };
-  const other = await r.sealPanel({ id: claim.message, type: 'message' }, { title: 'x' });
-  const sealedPanel = { ...panel, state: other.sealed };
+  const card = { ...record, id: claim.message };
+  const other = await r.sealCard({ id: claim.message, kind: 'message' }, { title: 'x' });
+  const sealedCard = { ...card, state: other.sealed };
   const fresh = keyed();
-  expect(await fresh.checkReceiver(claim.message, receiver, async () => sealedPanel)).toBe(
-    receiver,
-  );
+  expect(await fresh.checkReceiver(claim.message, receiver, async () => sealedCard)).toBe(receiver);
   await expect(
-    fresh.checkReceiver(
-      claim.message,
-      { ...receiver, member: 'user-ben' },
-      async () => sealedPanel,
-    ),
+    fresh.checkReceiver(claim.message, { ...receiver, member: 'user-ben' }, async () => sealedCard),
   ).rejects.toThrow('Not a member of the team');
 });
 
 it('reads HERALD_PIN and fails closed on a newer pin', async () => {
   vi.stubEnv('HERALD_PIN', JSON.stringify({ ...W.pin, epoch: 3 }));
-  serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/panels': echo });
+  serve({ 'GET /api/v1/keys': directory, 'POST /api/v1/cards': echo });
   await expect(new Herald({ apiKey: token, url }).send({ title: 'x' })).rejects.toThrow(
     'Stale roster epoch',
   );

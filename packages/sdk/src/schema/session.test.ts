@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultAnswers,
   requestTypeSchema,
-  panelStateSchemaFor,
+  cardStateSchemaFor,
   requestTypeFields,
   sessionRequest,
   validateRequestValues,
@@ -12,7 +12,7 @@ import example from '../../fixtures/session-destination.json';
 describe('registered session requests', () => {
   const type = requestTypeSchema.parse(example.types[0]);
   const launcher = (t: unknown) =>
-    panelStateSchemaFor('launcher').safeParse({ title: 'Runner', data: { types: [t] } }).success;
+    cardStateSchemaFor('agent').safeParse({ title: 'Runner', data: { types: [t] } }).success;
   it('supports prompt-only registrations and validates prompts on the same contract', () => {
     const simple = requestTypeSchema.parse({ id: 'new', label: 'New Session', kind: 'session' });
     expect(requestTypeFields(simple).map((field) => field.id)).toEqual(['prompt']);

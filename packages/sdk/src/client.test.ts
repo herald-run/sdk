@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { keyedClient } from '../fixtures/client';
-import { E2eeError, Herald, Panel, verifyWebhook } from './index';
+import { E2eeError, Herald, Card, verifyWebhook } from './index';
 afterEach(() => vi.restoreAllMocks());
 const record = (body: { id: string; type: string }) => ({ ...body, stateRev: 1, rev: 1 });
 const sent = (fetch: { mock: { calls: unknown[][] } }, n = 0) =>
@@ -14,12 +14,12 @@ it('retries a lost creation response with the same key and body', async () => {
     .mockImplementationOnce(async (_, init) =>
       Response.json(record(JSON.parse(String(init?.body)))),
     );
-  const panel = await client.send('Hello');
-  expect(panel.state?.title).toBe('Hello');
+  const card = await client.send('Hello');
+  expect(card.state?.title).toBe('Hello');
   expect(fetch.mock.calls).toHaveLength(2);
   expect(fetch.mock.calls[0][1]?.body).toBe(fetch.mock.calls[1][1]?.body);
-  expect(new Headers(fetch.mock.calls[1][1]?.headers).get('Idempotency-Key')).toBe(panel.id);
-  expect(sent(fetch)).toMatchObject({ id: panel.id, type: 'message', files: [] });
+  expect(new Headers(fetch.mock.calls[1][1]?.headers).get('Idempotency-Key')).toBe(card.id);
+  expect(sent(fetch)).toMatchObject({ id: card.id, kind: 'message', files: [] });
 });
 it('refuses tokens without a key and content calls without one', async () => {
   expect(() => new Herald({ apiKey: 'hdr_legacy' })).toThrow(E2eeError);
@@ -33,14 +33,14 @@ it('asks with a deadline and answers text actions with their label', async () =>
     .spyOn(globalThis, 'fetch')
     .mockImplementation(async (_, init) => Response.json(record(JSON.parse(String(init?.body)))));
   const wait = vi
-    .spyOn(Panel.prototype, 'wait')
+    .spyOn(Card.prototype, 'wait')
     .mockResolvedValue({ action: 'approve', values: {}, item: {} as never });
   const before = Date.now();
   const answer = await client.ask('Deploy?', { actions: ['Approve', 'Reject'], deadline: 600 });
   expect(answer.action).toBe('Approve');
   expect(wait).toHaveBeenCalledWith({ timeout: undefined, signal: undefined });
   const body = sent(fetch);
-  expect(body).toMatchObject({ type: 'request', status: 'open' });
+  expect(body).toMatchObject({ kind: 'message', status: 'open' });
   expect(Date.parse(body.deadline) - before).toBeGreaterThanOrEqual(600_000);
   wait.mockResolvedValue({ values: { ok: true }, item: {} as never });
   const form = { fields: [{ id: 'ok', label: 'OK', type: 'boolean' as const, required: true }] };
@@ -54,8 +54,8 @@ it('asks with a deadline and answers text actions with their label', async () =>
 it('verifies exact webhook bytes and rejects stale or tampered deliveries', () => {
   const body = JSON.stringify({
       id: 'one',
-      type: 'panel.event',
-      panel: '00000000-0000-4000-8000-000000000001',
+      type: 'card.event',
+      card: '00000000-0000-4000-8000-000000000001',
       firstSeq: 1,
       lastSeq: 1,
       reason: 'answer',
@@ -65,7 +65,7 @@ it('verifies exact webhook bytes and rejects stale or tampered deliveries', () =
   const signature = createHmac('sha256', secret)
     .update(timestamp + '.' + body)
     .digest('hex');
-  expect(verifyWebhook(body, timestamp, signature, secret).panel).toBe(
+  expect(verifyWebhook(body, timestamp, signature, secret).card).toBe(
     '00000000-0000-4000-8000-000000000001',
   );
   expect(() => verifyWebhook(body + ' ', timestamp, signature, secret)).toThrow();
@@ -75,10 +75,10 @@ it('exposes Retry-After seconds when the wait exceeds maxRetryAfter', async () =
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
     Response.json({ error: 'Slow down.' }, { status: 429, headers: { 'Retry-After': '7' } }),
   );
-  await expect(new Herald({ maxRetryAfter: 5 }).request('/panels')).rejects.toMatchObject({
+  await expect(new Herald({ maxRetryAfter: 5 }).request('/cards')).rejects.toMatchObject({
     status: 429,
     retryAfter: 7,
   });
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}, { status: 403 }));
-  await expect(new Herald().request('/panels')).rejects.toMatchObject({ retryAfter: undefined });
+  await expect(new Herald().request('/cards')).rejects.toMatchObject({ retryAfter: undefined });
 });

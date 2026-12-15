@@ -9,9 +9,9 @@ import type {
   Integration,
   KeyDirectory,
   MessageSender,
-  PanelRecord,
-  PanelTombstone,
-  PanelView,
+  CardRecord,
+  CardTombstone,
+  CardView,
   Scope,
   SealedEnvelope,
   MessageInput,
@@ -34,7 +34,7 @@ import { KeyedSession, type FileAttachment, type WorkspaceInfo } from './keyed.j
 import { HeraldError, parseRetryAfter, readError, readJson, retryDelay, sleep } from './http.js';
 import { version } from './version.js';
 import { LiveSocket } from './socket.js';
-import { Panel, type Answer, type PanelContext, type PanelInit } from './panels.js';
+import { Card, type Answer, type CardContext, type CardInit } from './cards.js';
 import { idleBody, type UploadData } from './upload.js';
 export type {
   Account,
@@ -48,29 +48,23 @@ export type {
   ItemView,
   KeyDirectory,
   MessageSender,
-  PanelEvent,
-  PanelRecord,
-  PanelState,
-  PanelStateInput,
-  PanelStatus,
-  PanelTombstone,
-  PanelType,
-  PanelView,
+  CardEvent,
+  CardRecord,
+  CardState,
+  CardStateInput,
+  CardStatus,
+  CardTombstone,
+  CardKind,
+  CardView,
   RequestType,
   Scope,
   SessionOptions,
   SessionRequest,
+  Size,
   Wake,
 } from './schema/index.js';
-export { Coalescer, COALESCE_MS, LOG_BATCH_MS, Panel } from './panels.js';
-export type {
-  Answer,
-  AppendInput,
-  EventOptions,
-  PanelInit,
-  PanelMeta,
-  PanelPatch,
-} from './panels.js';
+export { Coalescer, COALESCE_MS, LOG_BATCH_MS, Card } from './cards.js';
+export type { Answer, AppendInput, EventOptions, CardInit, CardMeta, CardPatch } from './cards.js';
 export { createKeys, seal, unseal } from './schema/crypto.js';
 export { chatFileLimits, chatImageLimits, fileTypeOf } from './schema/index.js';
 export { HeraldError, parseRetryAfter } from './http.js';
@@ -154,17 +148,17 @@ type WithSender<T> = Omit<T, 'as'> & {
    */
   as?: string | MessageSender;
 };
-/** A message panel to send; `as` may name an agent key this client registered. */
+/** A message card to send; `as` may name an agent key this client registered. */
 export type SendInput = WithSender<MessageInput>;
-/** A request panel; see `askInputSchema`. */
+/** A request card; see `askInputSchema`. */
 export type AskRequest = WithSender<AskInput>;
 export type WaitOptions = {
   /** Seconds to wait for the answer (default 3600); the request stays open after. */
   timeout?: number;
   signal?: AbortSignal;
 };
-export type PanelQuery = {
-  /** Change feed: panels changed after this revision, ascending, 100 per page. */
+export type CardQuery = {
+  /** Change feed: cards changed after this revision, ascending, 100 per page. */
   after?: number;
   tombstones?: 1;
 };
@@ -288,8 +282,8 @@ export class Herald {
     if (!this.#keyed) throw new E2eeError(UNKEYED);
     return this.#keyed;
   }
-  /** What a panel handle uses of this client. */
-  get #panels(): PanelContext {
+  /** What a card handle uses of this client. */
+  get #cards(): CardContext {
     return {
       request: (path, body, options) => this.request(path, body, options),
       keys: () => this.#keys,
@@ -393,8 +387,8 @@ export class Herald {
   account(): Promise<Account> {
     return this.request('/account');
   }
-  /** Sends a `message` panel: text, or `{title, body, files, media, tags, size}`. */
-  async send(input: string | SendInput): Promise<Panel> {
+  /** Sends a `message` card: text, or `{title, body, files, media, tags, size}`. */
+  async send(input: string | SendInput): Promise<Card> {
     const draft = messageDraft(this.#sender(typeof input === 'string' ? { title: input } : input));
     return this.#create(draft);
   }
@@ -408,19 +402,19 @@ export class Herald {
   ): Promise<Answer<T>> {
     const { timeout, signal, ...rest } = options;
     const request = typeof input === 'string' ? { ...rest, title: input } : { ...input, ...rest };
-    const panel = await this.askPanel(request);
-    const answer = await panel.wait<T>({ timeout, signal });
-    const label = panel.state?.actions?.find((a) => a.id === answer.action)?.label;
+    const card = await this.askCard(request);
+    const answer = await card.wait<T>({ timeout, signal });
+    const label = card.state?.actions?.find((a) => a.id === answer.action)?.label;
     const text = label !== undefined && request.actions?.some((a) => a === label);
     return text ? { ...answer, action: label } : answer;
   }
-  /** Creates a `request` panel without waiting; `panel.wait()` waits for its answer. */
-  askPanel(input: AskRequest): Promise<Panel> {
+  /** Creates a request (a message card that asks) without waiting; `card.wait()` waits for its answer. */
+  askCard(input: AskRequest): Promise<Card> {
     return this.#create(requestDraft(this.#sender(input) as AskInput));
   }
-  async #create(draft: ReturnType<typeof messageDraft>): Promise<Panel> {
+  async #create(draft: ReturnType<typeof messageDraft>): Promise<Card> {
     const { state, ...meta } = draft;
-    return this.#sealed(() => Panel.create(this.#panels, { ...meta, ...state }));
+    return this.#sealed(() => Card.create(this.#cards, { ...meta, ...state }));
   }
   /** Adds file keys and resolves a registered agent's name. */
   #sender<T extends { as?: string | MessageSender; files?: FileAttachment[] }>(
@@ -436,31 +430,31 @@ export class Herald {
       );
     return { ...input, as: { key: input.as, name } };
   }
-  /** Creates or updates this connection's panel with `key`; its state is replaced. */
-  panel(key: string, init: PanelInit): Promise<Panel> {
-    return this.#sealed(() => Panel.create(this.#panels, init, key));
+  /** Creates or updates this connection's card with `key`; its state is replaced. */
+  card(key: string, init: CardInit): Promise<Card> {
+    return this.#sealed(() => Card.create(this.#cards, init, key));
   }
-  /** Creates a panel without a key. */
-  createPanel(init: PanelInit): Promise<Panel> {
-    return this.#sealed(() => Panel.create(this.#panels, init));
+  /** Creates a card without a key. */
+  createCard(init: CardInit): Promise<Card> {
+    return this.#sealed(() => Card.create(this.#cards, init));
   }
-  /** Loads a panel by ID, opened. */
-  async getPanel(id: string): Promise<Panel> {
-    const record = await this.request<PanelRecord>('/panels/' + path(id));
-    return new Panel(this.#panels, await this.#keys.openPanel(record));
+  /** Loads a card by ID, opened. */
+  async getCard(id: string): Promise<Card> {
+    const record = await this.request<CardRecord>('/cards/' + path(id));
+    return new Card(this.#cards, await this.#keys.openCard(record));
   }
-  /** One page of the change feed: panels this connection is a member of, opened. */
-  async panels(query: PanelQuery = {}): Promise<(PanelView | PanelTombstone)[]> {
+  /** One page of the change feed: cards this connection is a member of, opened. */
+  async cards(query: CardQuery = {}): Promise<(CardView | CardTombstone)[]> {
     const search = new URLSearchParams(
       Object.entries(query).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])),
     ).toString();
-    const page = await this.request<(PanelRecord | PanelTombstone)[]>(
-      '/panels' + (search ? '?' + search : ''),
+    const page = await this.request<(CardRecord | CardTombstone)[]>(
+      '/cards' + (search ? '?' + search : ''),
     );
     const keys = this.#keys;
-    return Promise.all(page.map((p) => ('deleted' in p ? p : keys.openPanel(p))));
+    return Promise.all(page.map((p) => ('deleted' in p ? p : keys.openCard(p))));
   }
-  /** Panels with items this connection has not acknowledged. */
+  /** Cards with items this connection has not acknowledged. */
   wakes(): Promise<Wake[]> {
     return this.request('/wakes');
   }
@@ -525,7 +519,7 @@ export class Herald {
   }
   /** Consumes the encrypted envelopes of an answered request's secret fields. */
   collectSecrets(id: string): Promise<Record<string, Envelope | SealedEnvelope>> {
-    return this.request(`/panels/${path(id)}/secrets`, {});
+    return this.request(`/cards/${path(id)}/secrets`, {});
   }
   /**
    * `collectSecrets`, decrypted with this client's key: text for secret fields, attachments for
@@ -538,7 +532,7 @@ export class Herald {
     for (const [field, envelope] of Object.entries(envelopes)) {
       if (!('ct' in envelope)) throw new E2eeError('This secret is not end-to-end encrypted.');
       values[field] = await keys.openSecret(id, field, envelope, () =>
-        this.request<PanelRecord>('/panels/' + path(id)),
+        this.request<CardRecord>('/cards/' + path(id)),
       );
     }
     return values;
@@ -553,11 +547,11 @@ export class Herald {
   ): Promise<SecretReceiver> {
     const keys = this.#keys;
     const receiver = await this.request<SecretReceiver>(
-      `/panels/${path(id)}/secret-receiver`,
+      `/cards/${path(id)}/secret-receiver`,
       undefined,
       options,
     );
-    return keys.checkReceiver(id, receiver, () => this.request<PanelRecord>('/panels/' + path(id)));
+    return keys.checkReceiver(id, receiver, () => this.request<CardRecord>('/cards/' + path(id)));
   }
   /** Deposits the value sealed to the claimed receiver's key; repeating the same deposit is safe. */
   deliverSecret(
@@ -565,7 +559,7 @@ export class Herald {
     input: { claimId: string; envelope: Envelope },
     options: { signal?: AbortSignal } = {},
   ): Promise<unknown> {
-    return this.request(`/panels/${path(id)}/secret-delivery`, input, options);
+    return this.request(`/cards/${path(id)}/secret-delivery`, input, options);
   }
   /** End-to-end encrypted chat rooms: list, read, send, wait and listen. */
   get chat(): ChatClient {
@@ -594,7 +588,7 @@ export class Herald {
       () => this.#keys,
     ));
   }
-  /** The shared live socket; panel `events` and `wait` subscribe to it. */
+  /** The shared live socket; card `events` and `wait` subscribe to it. */
   get live(): LiveSocket {
     return (this.#live ??= new LiveSocket(
       () =>

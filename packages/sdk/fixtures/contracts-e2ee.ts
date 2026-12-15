@@ -7,11 +7,11 @@ import { b64u } from '../src/e2ee/bytes';
 import * as e2ee from '../src/e2ee/index';
 import { setTestHooks } from '../src/e2ee/random';
 import {
-  parsePanelState,
+  parseCardState,
   requestDraft,
   type AskInput,
-  type PanelState,
-  type PanelType,
+  type CardState,
+  type CardKind,
 } from '../src/schema/index';
 import contracts from './contracts.json';
 export const NOW = '2030-01-01T00:00:00.000Z';
@@ -23,7 +23,7 @@ const [RUNNER, MAILER, FILE, MESSAGE, TAMPERED, LOCKED, SECRET, REQUEST, OFFER] 
 const [REPLAYED, PLAIN, ANSWER, FORGED, LOG] = [12, 13, 15, 16, 17].map(id);
 const octet = 'application/octet-stream';
 const PERSON = 'h:' + ACCOUNT;
-/** A stored panel record, as the server returns it. */
+/** A stored card record, as the server returns it. */
 const record = (fields: Record<string, unknown>) => ({
   owner: 'a:' + RUNNER,
   members: [PERSON, 'a:' + RUNNER],
@@ -83,19 +83,19 @@ export async function generateSealedContracts() {
       signer: e2ee.Signer = runner,
       to = [inbox, self],
     ) => e2ee.seal({ payload, ctx: { ...ctx, account: ACCOUNT }, signer, to });
-    /** A panel's state, sealed by `signer`, with the record the server stores for it. */
-    const panel = async (
+    /** A card's state, sealed by `signer`, with the record the server stores for it. */
+    const card = async (
       pid: string,
-      type: PanelType,
-      state: PanelState,
+      kind: CardKind,
+      state: CardState,
       fields: Record<string, unknown> = {},
       signer: e2ee.Signer = runner,
       to = [inbox, self],
     ) => {
-      const sealed = await seal(state, { t: 'panel', id: pid, type }, signer, to);
-      return { sealed, record: record({ id: pid, type, state: sealed, ...fields }) };
+      const sealed = await seal(state, { t: 'card', id: pid, kind }, signer, to);
+      return { sealed, record: record({ id: pid, kind, state: sealed, ...fields }) };
     };
-    const view = (r: Record<string, unknown>, state?: PanelState) => {
+    const view = (r: Record<string, unknown>, state?: CardState) => {
       const meta: Record<string, unknown> = { ...r, e2ee: true };
       delete meta.state;
       return { ...meta, ...(state && { state }) };
@@ -109,8 +109,8 @@ export async function generateSealedContracts() {
       body: 'See the **notes**.',
       files: [{ ...notes, key: fileKey }],
     };
-    const noteState = parsePanelState('message', note);
-    const sent = await panel(MESSAGE, 'message', noteState);
+    const noteState = parseCardState('message', note);
+    const sent = await card(MESSAGE, 'message', noteState);
     const deadline = '2030-01-01T00:10:00.000Z';
     const ask = {
       title: 'Deploy v2?',
@@ -118,11 +118,11 @@ export async function generateSealedContracts() {
       deadline,
     };
     const { state: askState } = requestDraft(ask as AskInput);
-    const asked = await panel(REQUEST, 'request', askState, { status: 'open', deadline });
+    const asked = await card(REQUEST, 'message', askState, { status: 'open', deadline });
     const answered = { ...asked.record, status: 'answered', itemsSeq: 1, lastSeq: 1, rev: 2 };
     const answer = { type: 'submit', value: { approve: true } };
     const item = (iid: string, kind: string, sealed: unknown, sender: string, seq = 1) => ({
-      panel: REQUEST,
+      card: REQUEST,
       seq,
       id: iid,
       kind,
@@ -133,14 +133,14 @@ export async function generateSealedContracts() {
     const answerItem = item(
       ANSWER,
       'answer',
-      await seal(answer, { t: 'item', panel: REQUEST, id: ANSWER, kind: 'answer' }, identity),
+      await seal(answer, { t: 'item', card: REQUEST, id: ANSWER, kind: 'answer' }, identity),
       PERSON,
     );
     // Signed by the connection, which may not answer for the person.
     const forgedItem = item(
       FORGED,
       'answer',
-      await seal(answer, { t: 'item', panel: REQUEST, id: FORGED, kind: 'answer' }),
+      await seal(answer, { t: 'item', card: REQUEST, id: FORGED, kind: 'answer' }),
       'a:' + RUNNER,
       2,
     );
@@ -149,13 +149,13 @@ export async function generateSealedContracts() {
       e2ee: true,
       ...more,
     });
-    const forged = await panel(TAMPERED, 'message', noteState);
+    const forged = await card(TAMPERED, 'message', noteState);
     const tampered = {
       ...forged.record,
       state: { ...forged.sealed, ct: flip(forged.sealed.ct) },
     };
     const locked = (
-      await panel(LOCKED, 'message', noteState, { owner: 'a:' + MAILER }, mailer, [
+      await card(LOCKED, 'message', noteState, { owner: 'a:' + MAILER }, mailer, [
         inbox,
         { kid: mailer.kid, box: mailer.boxPub },
       ])
@@ -167,7 +167,7 @@ export async function generateSealedContracts() {
       fields: [{ id: 'secret', label: 'Token', type: 'secret', required: true }],
     };
     const { state: secretState } = requestDraft(secretAsk as AskInput);
-    const secretPanel = await panel(SECRET, 'request', secretState, { status: 'open' });
+    const secretCard = await card(SECRET, 'message', secretState, { status: 'open' });
     const secretValue = await seal(
       { value: 'test-only-token' },
       { t: 'secret', message: SECRET, field: 'secret' },
@@ -175,14 +175,14 @@ export async function generateSealedContracts() {
       [self],
     );
     const log = { lines: ['hello'], stream: 'stdout' };
-    const logEnv = await seal(log, { t: 'item', panel: MESSAGE, id: LOG, kind: 'log' });
+    const logEnv = await seal(log, { t: 'item', card: MESSAGE, id: LOG, kind: 'log' });
     const update = { ...note, title: 'Report v2' };
-    const updated = await seal(parsePanelState('message', update), {
-      t: 'panel',
+    const updated = await seal(parseCardState('message', update), {
+      t: 'card',
       id: MESSAGE,
-      type: 'message',
+      kind: 'message',
     });
-    const liveEnv = await seal({ patch: { done: 1 } }, { t: 'live', panel: MESSAGE, rev: 2 });
+    const liveEnv = await seal({ patch: { done: 1 } }, { t: 'live', card: MESSAGE, rev: 2 });
     const bytes = new Uint8Array(
       await new Response(e2ee.sealFile(fileKey, new TextEncoder().encode('hello'))).arrayBuffer(),
     );
@@ -198,12 +198,12 @@ export async function generateSealedContracts() {
       sig: await e2ee.signReceiver(e2ee.createKeyring(ACCOUNT), claim),
     };
     const offer = { title: 'Staging key', secret: true };
-    const offerState = parsePanelState('message', { title: 'Staging key' });
-    const offered = await panel(OFFER, 'message', offerState, {
+    const offerState = parseCardState('message', { title: 'Staging key' });
+    const offered = await card(OFFER, 'message', offerState, {
       secret: true,
       secretDelivery: 'offered',
     });
-    const panels = '/api/v1/panels';
+    const cards = '/api/v1/cards';
     return {
       token: e2ee.formatToken('hdr_test-only', runner.seed, fp),
       keyring,
@@ -234,8 +234,8 @@ export async function generateSealedContracts() {
           input: note,
           request: {
             method: 'POST',
-            path: panels,
-            body: { id: MESSAGE, type: 'message', files: [FILE], sealed: sent.sealed },
+            path: cards,
+            body: { id: MESSAGE, kind: 'message', files: [FILE], sealed: sent.sealed },
           },
           sealed: { sealed: { v: 1, ...noteState } },
           response: { status: 201, body: sent.record },
@@ -246,10 +246,10 @@ export async function generateSealedContracts() {
           input: ask,
           request: {
             method: 'POST',
-            path: panels,
+            path: cards,
             body: {
               id: REQUEST,
-              type: 'request',
+              kind: 'message',
               status: 'open',
               deadline,
               files: [],
@@ -262,13 +262,13 @@ export async function generateSealedContracts() {
         },
         {
           name: 'get',
-          request: { method: 'GET', path: `${panels}/${REQUEST}` },
+          request: { method: 'GET', path: `${cards}/${REQUEST}` },
           response: { status: 200, body: answered },
           result: view(answered, askState),
         },
         {
           name: 'items',
-          request: { method: 'GET', path: `${panels}/${REQUEST}/items?after=0` },
+          request: { method: 'GET', path: `${cards}/${REQUEST}/items?after=0` },
           response: { status: 200, body: { items: [answerItem, forgedItem] } },
           result: [
             itemView(answerItem, { payload: answer }),
@@ -277,25 +277,25 @@ export async function generateSealedContracts() {
         },
         {
           name: 'get-tampered',
-          request: { method: 'GET', path: `${panels}/${TAMPERED}` },
+          request: { method: 'GET', path: `${cards}/${TAMPERED}` },
           response: { status: 200, body: tampered },
           result: { ...view(tampered), unverified: true },
         },
         {
           name: 'get-locked',
-          request: { method: 'GET', path: `${panels}/${LOCKED}` },
+          request: { method: 'GET', path: `${cards}/${LOCKED}` },
           response: { status: 200, body: locked },
           result: { ...view(locked), locked: true },
         },
         {
           name: 'get-replayed',
-          request: { method: 'GET', path: `${panels}/${REPLAYED}` },
+          request: { method: 'GET', path: `${cards}/${REPLAYED}` },
           response: { status: 200, body: replayed },
           result: { ...view(replayed), unverified: true },
         },
         {
           name: 'get-unsealed',
-          request: { method: 'GET', path: `${panels}/${PLAIN}` },
+          request: { method: 'GET', path: `${cards}/${PLAIN}` },
           response: { status: 200, body: plain },
           result: { ...view(plain), unverified: true },
         },
@@ -304,22 +304,22 @@ export async function generateSealedContracts() {
           input: secretAsk,
           request: {
             method: 'POST',
-            path: panels,
+            path: cards,
             body: {
               id: SECRET,
-              type: 'request',
+              kind: 'message',
               status: 'open',
               files: [],
-              sealed: secretPanel.sealed,
+              sealed: secretCard.sealed,
             },
           },
           sealed: { sealed: { v: 1, ...secretState } },
-          response: { status: 201, body: secretPanel.record },
-          result: view(secretPanel.record, secretState),
+          response: { status: 201, body: secretCard.record },
+          result: view(secretCard.record, secretState),
         },
         {
           name: 'collect-secrets',
-          request: { method: 'POST', path: `${panels}/${SECRET}/secrets`, body: {} },
+          request: { method: 'POST', path: `${cards}/${SECRET}/secrets`, body: {} },
           response: { status: 200, body: { secret: secretValue } },
           result: { secret: 'test-only-token' },
         },
@@ -328,7 +328,7 @@ export async function generateSealedContracts() {
           input: { log: log.lines, stream: log.stream },
           request: {
             method: 'POST',
-            path: `${panels}/${MESSAGE}/items`,
+            path: `${cards}/${MESSAGE}/items`,
             body: { id: LOG, kind: 'log', sealed: logEnv, files: [] },
           },
           sealed: { sealed: { v: 1, ...log } },
@@ -339,10 +339,10 @@ export async function generateSealedContracts() {
           input: update,
           request: {
             method: 'PUT',
-            path: `${panels}/${MESSAGE}/state`,
+            path: `${cards}/${MESSAGE}/state`,
             body: { sealed: updated, rev: 1, files: [FILE] },
           },
-          sealed: { sealed: { v: 1, ...parsePanelState('message', update) } },
+          sealed: { sealed: { v: 1, ...parseCardState('message', update) } },
           response: { status: 200, body: { id: MESSAGE, rev: 2, stateRev: 2 } },
         },
         {
@@ -350,7 +350,7 @@ export async function generateSealedContracts() {
           input: { done: 1 },
           request: {
             method: 'POST',
-            path: `${panels}/${MESSAGE}/live`,
+            path: `${cards}/${MESSAGE}/live`,
             body: { kind: 'patch', rev: 2, sealed: liveEnv },
           },
           sealed: { sealed: { v: 1, patch: { done: 1 } } },
@@ -369,8 +369,8 @@ export async function generateSealedContracts() {
           input: offer,
           request: {
             method: 'POST',
-            path: panels,
-            body: { id: OFFER, type: 'message', secret: true, files: [], sealed: offered.sealed },
+            path: cards,
+            body: { id: OFFER, kind: 'message', secret: true, files: [], sealed: offered.sealed },
           },
           sealed: { sealed: { v: 1, ...offerState } },
           response: { status: 201, body: offered.record },
@@ -378,13 +378,13 @@ export async function generateSealedContracts() {
         },
         {
           name: 'secret-receiver',
-          request: { method: 'GET', path: `${panels}/${OFFER}/secret-receiver` },
+          request: { method: 'GET', path: `${cards}/${OFFER}/secret-receiver` },
           response: { status: 200, body: receiver },
           result: receiver,
         },
         {
           name: 'secret-receiver-forged',
-          request: { method: 'GET', path: `${panels}/${OFFER}/secret-receiver` },
+          request: { method: 'GET', path: `${cards}/${OFFER}/secret-receiver` },
           response: { status: 200, body: forgedReceiver },
           error: 'Bad receiver signature.',
         },

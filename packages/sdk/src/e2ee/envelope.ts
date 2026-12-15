@@ -39,11 +39,11 @@ const CTX: Record<string, Record<string, 'string' | 'number' | 'uuid' | 'text'>>
   presence: { principal: 'string' },
   subagent: { principal: 'string', key: 'string' },
   layout: { principal: 'string' },
-  // Panels: state, items and live frames, bound to the panel (and item) they belong to.
-  panel: { id: 'uuid', type: 'string' },
-  item: { panel: 'uuid', id: 'uuid', kind: 'string' },
-  live: { panel: 'uuid', rev: 'number' },
-  canvas: { principal: 'string' },
+  // Cards: state, items and live frames, bound to the card (and item) they belong to; the board.
+  card: { id: 'uuid', kind: 'string' },
+  item: { card: 'uuid', id: 'uuid', kind: 'string' },
+  live: { card: 'uuid', rev: 'number' },
+  board: { principal: 'string' },
 };
 /** Fields a `ws_` (team workspace) account's contexts add; forbidden elsewhere. */
 const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
@@ -57,7 +57,7 @@ const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
   teamkey: { team: 'string', kv: 'number', member: 'string' },
   wskey: { n: 'number', member: 'string' },
   chat: { member: 'string', policy: 'number' },
-  panel: { team: 'string' },
+  card: { team: 'string' },
   item: { team: 'string' },
   live: { team: 'string' },
 };
