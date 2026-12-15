@@ -29,7 +29,7 @@ import {
   type WorkspacePin,
 } from './e2ee/index.js';
 import { AgentsClient } from './agents.js';
-import { ChatClient } from './chat.js';
+import { Chat, type ChatSend } from './chat.js';
 import { KeyedSession, type FileAttachment, type WorkspaceInfo } from './keyed.js';
 import { HeraldError, parseRetryAfter, readError, readJson, retryDelay, sleep } from './http.js';
 import { version } from './version.js';
@@ -68,56 +68,13 @@ export type { Answer, AppendInput, EventOptions, CardInit, CardMeta, CardPatch }
 export { createKeys, seal, unseal } from './schema/crypto.js';
 export { chatFileLimits, chatImageLimits, fileTypeOf } from './schema/index.js';
 export { HeraldError, parseRetryAfter } from './http.js';
-export { agentDetailLimits, agentLinkError, E2eeError } from './e2ee/index.js';
+export { E2eeError } from './e2ee/index.js';
 export type { FileAttachment, WorkspaceInfo } from './keyed.js';
 export type { WorkspacePin } from './e2ee/index.js';
-export { AgentsClient } from './agents.js';
-export type {
-  AgentChat,
-  AgentDetail,
-  AgentLink,
-  AgentOptions,
-  AgentPresence,
-  AgentPresenceOptions,
-  AgentProfile,
-  AgentReach,
-  OwnAgent,
-  OwnSubagent,
-  PresenceState,
-  SubagentOptions,
-  SubagentProfile,
-  SubagentReach,
-} from './agents.js';
-export { ChatClient } from './chat.js';
-export { shrinkImage, type ChatFile } from './images.js';
-export type {
-  ChatFormRules,
-  ChatForward,
-  ChatGroupAgent,
-  ChatGroupOptions,
-  ChatListing,
-  ChatMessage,
-  ChatPage,
-  ChatPin,
-  ChatPinEvent,
-  ChatFormState,
-  ChatFormEvent,
-  ChatCloseOptions,
-  ChatPinOptions,
-  ChatRoomOptions,
-  ChatReadOptions,
-  ChatRoom,
-  ChatSendOptions,
-  ChatFileInput,
-  ChatWake,
-  ChatRoomEvent,
-  ChatRoomStatus,
-  ChatStatus,
-  ChatStatusInput,
-  ChatStop,
-  RoomAgent,
-  WakeReason,
-} from './chat.js';
+export { Agent, AgentsClient } from './agents.js';
+export type { AgentInfo, AgentProfile, AgentStatus } from './agents.js';
+export { Chat, foldMessages, shrinkImage } from './chat.js';
+export type { ChatFile, ChatMessage, ChatReadOptions, ChatSend, ChatWaitOptions } from './chat.js';
 export { backoff, LiveSocket } from './socket.js';
 export type { LiveEvent } from './socket.js';
 export type { UploadData } from './upload.js';
@@ -162,6 +119,8 @@ export type CardQuery = {
   after?: number;
   tombstones?: 1;
 };
+/** Creates a keyed chat card: its title and the other members' principals. */
+export type ChatInit = Partial<Pick<CardInit, 'title' | 'data' | 'members' | 'notify'>>;
 export type RequestOptions = {
   method?: string;
   idempotencyKey?: string;
@@ -197,6 +156,11 @@ export type HeraldOptions = {
   /** Sent as `Herald-Workspace`; tokens are bound to one workspace, so this is optional. */
   workspace?: string;
   /**
+   * The agent this client acts as (default `HERALD_AGENT`): cards and items it creates carry its
+   * key as `sub`, so people's items wake that agent.
+   */
+  agent?: string;
+  /**
    * The newest workspace chain head and roster this token verified, from earlier runs; defaults to
    * `HERALD_PIN` (the pin as JSON). Without one, a fresh client trusts the newest chain and roster
    * the server shows under the token's root (see the e2ee spec's limitations).
@@ -217,6 +181,7 @@ const RETRIES = 2;
 const UNKEYED =
   'This token has no end-to-end key. Create a new token in Herald (Settings → Connections) or run herald login.';
 const path = (id: string) => encodeURIComponent(id);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const stale = (error: unknown) =>
   error instanceof HeraldError && error.status === 409 && error.code === 'E2EE_STALE_KEY';
 export class Herald {
@@ -228,9 +193,10 @@ export class Herald {
   readonly userAgent: string;
   /** Sent as `Herald-Workspace` when set. */
   readonly workspaceId?: string;
+  /** The agent key this client acts as. */
+  readonly agent?: string;
   #live?: LiveSocket;
   #keyed?: KeyedSession;
-  #chat?: ChatClient;
   #agents?: AgentsClient;
   constructor(options: HeraldOptions = {}) {
     this.base = (options.url || process.env.HERALD_URL || 'https://app.herald.run').replace(
@@ -270,6 +236,7 @@ export class Herald {
         },
       );
     this.workspaceId = options.workspace;
+    this.agent = options.agent ?? (process.env.HERALD_AGENT || undefined);
     this.maxRetryAfter = options.maxRetryAfter ?? 60;
     this.userAgent = options.userAgent || `herald-sdk-ts/${version}`;
   }
@@ -288,6 +255,7 @@ export class Herald {
       request: (path, body, options) => this.request(path, body, options),
       keys: () => this.#keys,
       live: () => this.live,
+      agent: this.agent,
     };
   }
   #headers(extra: Record<string, string> = {}) {
@@ -389,7 +357,9 @@ export class Herald {
   }
   /** Sends a `message` card: text, or `{title, body, files, media, tags, size}`. */
   async send(input: string | SendInput): Promise<Card> {
-    const draft = messageDraft(this.#sender(typeof input === 'string' ? { title: input } : input));
+    const draft = messageDraft(
+      await this.#sender(typeof input === 'string' ? { title: input } : input),
+    );
     return this.#create(draft);
   }
   /**
@@ -409,26 +379,22 @@ export class Herald {
     return text ? { ...answer, action: label } : answer;
   }
   /** Creates a request (a message card that asks) without waiting; `card.wait()` waits for its answer. */
-  askCard(input: AskRequest): Promise<Card> {
-    return this.#create(requestDraft(this.#sender(input) as AskInput));
+  async askCard(input: AskRequest): Promise<Card> {
+    return this.#create(requestDraft((await this.#sender(input)) as AskInput));
   }
-  async #create(draft: ReturnType<typeof messageDraft>): Promise<Card> {
+  async #create(draft: ReturnType<typeof messageDraft> & { sub?: string }): Promise<Card> {
     const { state, ...meta } = draft;
-    return this.#sealed(() => Card.create(this.#cards, { ...meta, ...state }));
+    return this.#sealed(() =>
+      Card.create(this.#cards, { ...meta, ...(state.as && { sub: state.as.key }), ...state }),
+    );
   }
-  /** Adds file keys and resolves a registered agent's name. */
-  #sender<T extends { as?: string | MessageSender; files?: FileAttachment[] }>(
+  /** Adds file keys and resolves an agent key in `as` to its name (loading its card if needed). */
+  async #sender<T extends { as?: string | MessageSender; files?: FileAttachment[] }>(
     raw: T,
-  ): T & { as?: MessageSender } {
+  ): Promise<T & { as?: MessageSender }> {
     const input = raw.files ? { ...raw, files: this.#keys.fileKeys(raw.files) } : raw;
     if (typeof input.as !== 'string') return input as T & { as?: MessageSender };
-    const name = this.agents.agentName(input.as);
-    if (!name)
-      throw new HeraldError(
-        `No agent ${input.as} was registered by this client; pass as: { key, name }.`,
-        400,
-      );
-    return { ...input, as: { key: input.as, name } };
+    return { ...input, as: { key: input.as, name: await this.agents.resolveName(input.as) } };
   }
   /** Creates or updates this connection's card with `key`; its state is replaced. */
   card(key: string, init: CardInit): Promise<Card> {
@@ -561,32 +527,35 @@ export class Herald {
   ): Promise<unknown> {
     return this.request(`/cards/${path(id)}/secret-delivery`, input, options);
   }
-  /** End-to-end encrypted chat rooms: list, read, send, wait and listen. */
-  get chat(): ChatClient {
-    return (this.#chat ??= new ChatClient(
-      (path, body, options) => this.request(path, body, options),
-      () => this.#keys,
-      () =>
-        new WebSocket(this.base.replace(/^http/, 'ws') + '/api/v1/chats/stream', {
-          headers: this.#headers(),
-          followRedirects: false,
-        }),
-      (route, init) =>
-        fetch(this.base + '/api/v1' + route, {
-          ...init,
-          headers: this.#headers(),
-          redirect: 'manual',
-        }),
-      (key) => this.agents.agentName(key),
-      (room, key) => this.agents.left(room, key),
-    ));
+  /** The ID of this connection's card with `key`. */
+  async cardId(key: string): Promise<string> {
+    return (await this.#keys.cardKey(key)).id;
   }
-  /** The agents this connection registers, shown end-to-end encrypted to its owner. */
+  /**
+   * A chat on a card: a card ID, a `Card`, or a key of this connection's (an agent card is
+   * `agent:<key>`). With `init` the keyed card is created as a `chat` card, or updated.
+   */
+  chat(target: string | Card, init: ChatInit = {}): Chat {
+    const as = (a: ChatSend['as']) =>
+      typeof a === 'string'
+        ? this.agents.resolveName(a).then((name) => ({ key: a, name }))
+        : Promise.resolve(a);
+    return new Chat(async () => {
+      if (typeof target !== 'string') return target;
+      if (UUID.test(target)) return this.getCard(target);
+      if (init.title)
+        return this.card(target, {
+          ...init,
+          kind: 'chat',
+          title: init.title,
+          data: init.data ?? {},
+        });
+      return this.getCard(await this.cardId(target));
+    }, as);
+  }
+  /** The agents this connection keeps, each an `agent` card shown to its owner. */
   get agents(): AgentsClient {
-    return (this.#agents ??= new AgentsClient(
-      (path, body, options) => this.request(path, body, options),
-      () => this.#keys,
-    ));
+    return (this.#agents ??= new AgentsClient(this));
   }
   /** The shared live socket; card `events` and `wait` subscribe to it. */
   get live(): LiveSocket {

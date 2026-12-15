@@ -7,6 +7,7 @@ import {
   cardErrors,
   cardLimits,
   type Answers,
+  type ItemKind,
   type ItemPage,
   type ItemRecord,
   type ItemView,
@@ -36,6 +37,8 @@ export interface CardContext {
   request: Request;
   keys: () => KeyedSession;
   live: () => LiveSocket;
+  /** The agent this client acts as: cards and items it creates carry it as `sub`. */
+  agent?: string;
 }
 /** Clear metadata a card is created with; the rest of a `CardInit` is its state. */
 export type CardMeta = {
@@ -44,6 +47,8 @@ export type CardMeta = {
   deadline?: string;
   notify?: boolean;
   parent?: string;
+  /** The agent people's items wake; defaults to the client's agent. */
+  sub?: string;
   members?: string[];
   team?: string;
   secret?: true;
@@ -54,11 +59,17 @@ export type CardPatch = Partial<CardStateInput>;
 export type AppendInput =
   | { log: string | string[]; stream?: 'stdout' | 'stderr' }
   | { row: unknown }
-  | { message: string; files?: { id: string }[] };
+  | {
+      message: string;
+      files?: { id: string }[];
+      as?: { key: string; name: string };
+      replyTo?: number;
+      mentions?: string[];
+    };
 /** A request's answer: the action and the values, or the form values alone. */
 export type Answer<T extends Answers = Answers> = { action?: string; values: T; item: ItemView };
 export type EventOptions = { signal?: AbortSignal; sub?: string };
-const META = ['kind', 'status', 'deadline', 'notify', 'parent', 'members', 'team', 'secret'];
+const META = ['kind', 'status', 'deadline', 'notify', 'parent', 'sub', 'members', 'team', 'secret'];
 const path = (id: string) => '/cards/' + encodeURIComponent(id);
 const json = (v: unknown) => JSON.stringify(v);
 const bytes = (v: unknown) => new TextEncoder().encode(json(v)).length;
@@ -190,7 +201,8 @@ export class Card {
     const keys = ctx.keys();
     const meta = Object.fromEntries(Object.entries(init).filter(([k]) => META.includes(k)));
     const state = Object.fromEntries(Object.entries(init).filter(([k]) => !META.includes(k)));
-    const { kind, team: wanted, ...rest } = meta as CardMeta;
+    const { kind, team: wanted, sub, ...rest } = meta as CardMeta;
+    const agent = sub ?? ctx.agent;
     const keyed = key ? await keys.cardKey(key) : undefined;
     const id = keyed?.id ?? crypto.randomUUID();
     const sealed = await keys.sealCard({ id, kind, team: wanted }, state);
@@ -199,6 +211,7 @@ export class Card {
       ...(keyed && { key: keyed.key }),
       kind,
       ...rest,
+      ...(agent && { sub: agent }),
       ...(sealed.team && { team: sealed.team }),
       files: sealed.files,
       sealed: sealed.sealed,
@@ -267,23 +280,47 @@ export class Card {
       this.#logs.timer ??= setTimeout(() => void this.#flushLogs().catch(() => {}), LOG_BATCH_MS);
       return;
     }
-    if ('row' in input) return void (await this.#append('row', { row: input.row }));
-    await this.#append('message', {
-      text: input.message,
-      ...(input.files && { files: input.files }),
-    });
+    if ('row' in input) return void (await this.appendItem('row', { row: input.row }));
+    await this.appendItem(
+      'message',
+      {
+        text: input.message,
+        ...(input.files && { files: input.files }),
+        ...(input.as && { as: input.as }),
+      },
+      input,
+    );
   }
   async #flushLogs() {
     clearTimeout(this.#logs.timer);
     const { lines, stream } = this.#logs;
     this.#logs = { lines: [] };
-    if (lines.length) await this.#append('log', { lines, ...(stream && { stream }) });
+    if (lines.length) await this.appendItem('log', { lines, ...(stream && { stream }) });
   }
-  async #append(kind: 'log' | 'row' | 'message', payload: Record<string, unknown>) {
+  /** Seals and appends one item of any kind; `sub` defaults to the client's agent. */
+  async appendItem(
+    kind: ItemKind,
+    payload: Record<string, unknown>,
+    extra: { replyTo?: number; mentions?: string[]; sub?: string } = {},
+  ): Promise<{ id: string; seq: number; at: string }> {
     const item = await this.#ctx.keys().sealItem(this.#view, kind, payload);
-    return this.#ctx.request<{ seq: number; at: string }>(path(this.id) + '/items', item, {
-      idempotencyKey: item.id,
-    });
+    const sub = extra.sub ?? this.#ctx.agent;
+    const body = {
+      ...item,
+      ...(sub && { sub }),
+      ...(extra.replyTo && { replyTo: extra.replyTo }),
+      ...(extra.mentions?.length && { mentions: extra.mentions }),
+    };
+    const sent = await this.#ctx.request<{ seq: number; at: string }>(
+      path(this.id) + '/items',
+      body,
+      { idempotencyKey: item.id },
+    );
+    return { id: item.id, ...sent };
+  }
+  /** Tells viewers this agent is typing. Free, never stored. */
+  async typing(): Promise<void> {
+    await this.#ctx.request(path(this.id) + '/live', { kind: 'typing' });
   }
   /** Reads items after (or before) a sequence number, opened. */
   async items(options: { after?: number; before?: number } = {}): Promise<ItemView[]> {
@@ -300,7 +337,31 @@ export class Card {
   async *events(options: EventOptions = {}): AsyncGenerator<ItemView> {
     yield* this.#pump(options);
   }
-  async *#pump(options: EventOptions, idle?: () => Promise<void>): AsyncGenerator<ItemView> {
+  /**
+   * The next item `accept` takes from the others on this card, acknowledged as read. Waits until
+   * `timeout` seconds (default 3600; 408) or the signal ends.
+   */
+  async next(
+    accept: (item: ItemView) => boolean,
+    options: EventOptions & { timeout?: number } = {},
+  ): Promise<ItemView> {
+    const timeout = AbortSignal.timeout((options.timeout ?? 3600) * 1000);
+    const signal = AbortSignal.any([timeout, ...(options.signal ? [options.signal] : [])]);
+    try {
+      for await (const item of this.#pump({ ...options, signal }, undefined, true))
+        if (accept(item)) return item;
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+    if (timeout.aborted) throw new HeraldError('Wait timed out.', 408, this.id);
+    throw options.signal?.reason ?? new Error('Aborted.');
+  }
+  /** `eager` acknowledges what was yielded even when the consumer stops (waits take one item). */
+  async *#pump(
+    options: EventOptions,
+    idle?: () => Promise<void>,
+    eager = false,
+  ): AsyncGenerator<ItemView> {
     const live = this.#ctx.live();
     const { signal } = options;
     let wake: (() => void) | undefined;
@@ -311,19 +372,29 @@ export class Card {
     signal?.addEventListener('abort', abort);
     try {
       while (!signal?.aborted) {
+        const sub = options.sub ?? this.#view.sub;
         const lease = await this.#ctx.request<WakeLease>(
           `/wakes/${encodeURIComponent(this.id)}/lease`,
-          options.sub ? { sub: options.sub } : {},
+          sub ? { sub } : {},
           { signal },
         );
         if (lease.lease && lease.items.length) {
           const keys = this.#ctx.keys();
-          for (const item of lease.items) yield await keys.openItem(this.#view, item);
-          const seq = Math.max(...lease.items.map((i: ItemRecord) => i.seq));
-          await this.#ctx.request(`/wakes/${encodeURIComponent(this.id)}/ack`, {
-            lease: lease.lease,
-            seq,
-          });
+          let seen = 0;
+          const ack = (seq: number) =>
+            this.#ctx.request(`/wakes/${encodeURIComponent(this.id)}/ack`, {
+              lease: lease.lease,
+              seq,
+            });
+          try {
+            for (const item of lease.items) {
+              seen = item.seq;
+              yield await keys.openItem(this.#view, item);
+            }
+          } finally {
+            if (eager && seen) await ack(seen).catch(() => {});
+          }
+          if (!eager) await ack(Math.max(...lease.items.map((i: ItemRecord) => i.seq)));
           continue;
         }
         await idle?.();
@@ -371,7 +442,7 @@ export class Card {
       stop.abort();
     };
     try {
-      for await (const item of this.#pump({ signal }, idle))
+      for await (const item of this.#pump({ signal }, idle, true))
         if (item.kind === 'answer' || item.kind === 'decline') return answer(item);
     } catch (error) {
       if (!signal.aborted) throw error;

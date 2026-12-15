@@ -197,17 +197,22 @@ it('reveals secret file fields as downloadable attachments, refusing malformed o
   await expect(herald.revealSecrets(id)).rejects.toThrow('Malformed secret');
   await expect(herald.download(crypto.randomUUID())).rejects.toThrow('attachment of an opened');
 });
-it('sends as a registered agent with its name sealed', async () => {
-  const seen = serve({ 'PUT /api/v1/agents/me/subagents/lead': { expiresAt: 5 } });
+it('sends as a registered agent with its name sealed and its key as sub', async () => {
+  const seen = serve();
   const herald = new Herald({ apiKey: token, url });
-  await expect(herald.send({ title: 'Hi', as: 'lead' })).rejects.toMatchObject({ status: 400 });
-  await herald.agents.register('lead', { name: 'Lead Agent', state: 'busy' });
+  await expect(herald.send({ title: 'Hi', as: 'lead' })).rejects.toMatchObject({ status: 404 });
+  await herald.agents.register('lead', { name: 'Lead Agent', status: 'busy' });
+  expect(body(seen)).toMatchObject({ kind: 'agent', sub: 'lead' });
   await herald.send({ title: 'Hi', as: 'lead' });
   expect(seen.at(-1)!.body).not.toContain('Lead Agent');
+  expect(body(seen)).toMatchObject({ kind: 'message', sub: 'lead' });
   expect(await sealed.opened(body(seen).sealed)).toMatchObject({
     as: { key: 'lead', name: 'Lead Agent' },
   });
   await expect(herald.send({ title: 'Hi', as: { key: 'x', name: ' ' } })).rejects.toThrow();
+  // A client's own agent is the sub of what it creates.
+  await new Herald({ apiKey: token, url, agent: 'me' }).send('Hello');
+  expect(body(seen)).toMatchObject({ sub: 'me' });
 });
 it('binds live frames to the card and its state revision', async () => {
   const { seed, fingerprint } = e2ee.parseToken(token);

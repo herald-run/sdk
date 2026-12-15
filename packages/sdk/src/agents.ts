@@ -1,161 +1,126 @@
-import type { AgentPresence, AgentProfile, SubagentProfile, SubagentReach } from './e2ee/index.js';
-import * as e2ee from './e2ee/index.js';
-import type { KeyedSession } from './keyed.js';
+import type { z } from 'zod';
+import type { Card, CardInit } from './cards.js';
+import type { Chat } from './chat.js';
+import { HeraldError } from './http.js';
+import {
+  agentStatuses,
+  requestTypeSchema,
+  type CardTombstone,
+  type CardView,
+} from './schema/index.js';
 
-export type {
-  AgentChat,
-  AgentDetail,
-  AgentLink,
-  AgentPresence,
-  AgentProfile,
-  AgentReach,
-  PresenceState,
-  SubagentProfile,
-  SubagentReach,
-} from './e2ee/index.js';
-export type AgentPresenceOptions = {
-  /** Seconds the presence stands without a refresh (10 to 86400, default 300). */
-  ttl?: number;
+export type AgentStatus = (typeof agentStatuses)[number];
+/** What an agent card shows: its name, what it does and the requests a person can start. */
+export type AgentProfile = {
+  name: string;
+  about?: string;
+  /** Request types the person can start from the agent's detail. */
+  types?: z.input<typeof requestTypeSchema>[];
+  status?: AgentStatus;
+  task?: string;
 };
-/** `reach: 'agents'` keeps people's messages and tags from reaching the agent. */
-export type AgentOptions = AgentPresenceOptions & { reach?: SubagentReach };
-export type OwnAgent = { key: string; expiresAt: number; reach: SubagentReach };
-/** @deprecated Use `AgentOptions`. */
-export type SubagentOptions = AgentOptions;
-/** @deprecated Use `OwnAgent`. */
-export type OwnSubagent = OwnAgent;
-type AgentsRequest = <T>(
-  path: string,
-  body?: unknown,
-  options?: { method?: string; signal?: AbortSignal },
-) => Promise<T>;
-type Stored = { expiresAt: number; live?: boolean };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export type AgentInfo = AgentProfile & { key: string; id: string };
+/** The parts of a client the agents use. */
+export interface AgentsHost {
+  card(key: string, init: CardInit): Promise<Card>;
+  getCard(id: string): Promise<Card>;
+  cardId(key: string): Promise<string>;
+  cards(query?: { after?: number; tombstones?: 1 }): Promise<(CardView | CardTombstone)[]>;
+  chat(target: string | Card): Chat;
+}
+const cardKey = (key: string) => 'agent:' + key;
+const keyPattern = /^[\w.-]{1,64}$/;
 
+/** An agent's card: its profile, status and chat. */
+export class Agent {
+  constructor(
+    readonly key: string,
+    readonly card: Card,
+    private host: AgentsHost,
+  ) {}
+  /** The agent card as a chat: people message the agent here. */
+  get chat(): Chat {
+    return this.host.chat(this.card);
+  }
+  /**
+   * Sets the status and task. Status changes under 10 s apart show live and store once; call
+   * `flush` before a process ends.
+   */
+  async set(status: AgentStatus, task?: string): Promise<void> {
+    await this.card.update({ data: { status, task: task ?? null } });
+  }
+  flush(): Promise<void> {
+    return this.card.flush();
+  }
+}
 /**
- * The agents this connection registers for its owner. Profiles are sealed to the owner's key, so
- * Herald only sees each agent's key, reach and expiry.
+ * The agents this connection keeps for its owner: one `agent` card each, keyed by the agent key,
+ * which also names the `sub` that people's messages wake.
  */
 export class AgentsClient {
-  #request: AgentsRequest;
-  #keyed: () => KeyedSession;
-  #last?: { presence: AgentPresence; at: number; ttl: number };
   #names = new Map<string, string>();
-  #nicknames = new Map<string, string>();
-  #rooms = new Set<string>();
-  constructor(request: AgentsRequest, keyed: () => KeyedSession) {
-    this.#request = request;
-    this.#keyed = keyed;
-  }
-  /**
-   * The connection's own state. It no longer lists anything for people: register agents for
-   * that. Kept for older readers; an unchanged state only refreshes the expiry.
-   */
-  async setPresence(presence: AgentPresence, options: AgentPresenceOptions = {}): Promise<Stored> {
-    const ttl = options.ttl ?? 300;
-    const last = this.#last;
-    if (last && same(last.presence, presence) && Date.now() - last.at < (last.ttl * 1000) / 2)
-      return { expiresAt: last.at + last.ttl * 1000 };
-    if (last && same(last.presence, presence)) {
-      const touched = await this.#request<Stored>(
-        '/agents/me/presence',
-        { ttl },
-        { method: 'PUT' },
-      );
-      this.#last = { presence, at: Date.now(), ttl };
-      return touched;
-    }
-    const keys = await this.#keyed().chatKeys();
-    const envelope = await e2ee.sealPresence(keys, await this.#keyed().owner(), presence);
-    const stored = await this.#request<Stored>(
-      '/agents/me/presence',
-      { envelope, ttl },
-      { method: 'PUT' },
-    );
-    this.#last = { presence, at: Date.now(), ttl };
-    return stored;
-  }
-  /**
-   * Registers an agent under `key`, or updates it: it is listed while registered and unexpired.
-   * The owner sees the name as self-asserted. `profile.parent` nests it under another agent key;
-   * `profile.chat` of `{ room }` also adds it to that room, which this connection must be in.
-   */
-  async register(key: string, profile: AgentProfile, options: AgentOptions = {}): Promise<Stored> {
-    if (!e2ee.subagentKey.test(key))
+  constructor(private host: AgentsHost) {}
+  /** Creates or updates the agent's card; its state is replaced, so a status is part of the call. */
+  async register(key: string, profile: AgentProfile): Promise<Agent> {
+    if (!keyPattern.test(key))
       throw new Error('An agent key is 1 to 64 letters, digits, . _ or -.');
-    const keys = await this.#keyed().chatKeys();
-    const envelope = await e2ee.sealSubagent(keys, await this.#keyed().owner(), key, profile);
-    const stored = await this.#request<Stored>(
-      `/agents/me/subagents/${encodeURIComponent(key)}`,
-      { envelope, ttl: options.ttl ?? 300, ...(options.reach ? { reach: options.reach } : {}) },
-      { method: 'PUT' },
-    );
-    this.#names.set(key, profile.name);
-    if (profile.nickname?.trim()) this.#nicknames.set(key, profile.nickname.trim());
-    else this.#nicknames.delete(key);
-    const room = typeof profile.chat === 'object' ? profile.chat.room : undefined;
-    if (room && !this.#rooms.has(`${room}/${key}`)) {
-      await this.#request(
-        `/chats/${encodeURIComponent(room)}/agents/${encodeURIComponent(key)}`,
-        {},
-        { method: 'PUT' },
-      );
-      this.#rooms.add(`${room}/${key}`);
-    }
-    return stored;
-  }
-  /** Keeps an agent registered for another `ttl` seconds without changing it. */
-  renew(key: string, options: AgentOptions = {}): Promise<Stored> {
-    return this.#request<Stored>(
-      `/agents/me/subagents/${encodeURIComponent(key)}`,
-      { ttl: options.ttl ?? 300, ...(options.reach ? { reach: options.reach } : {}) },
-      { method: 'PUT' },
-    );
-  }
-  /** Unlists an agent at once. Rooms keep it, so a person's tag can still wake this connection. */
-  async unregister(key: string): Promise<void> {
-    await this.#request(`/agents/me/subagents/${encodeURIComponent(key)}`, undefined, {
-      method: 'DELETE',
+    const { name, about, types, status, task } = profile;
+    const card = await this.host.card(cardKey(key), {
+      kind: 'agent',
+      sub: key,
+      title: name,
+      ...(about && { body: about }),
+      data: {
+        key,
+        name,
+        ...(about && { about }),
+        ...(types && { types }),
+        status: status ?? 'idle',
+        ...(task && { task }),
+      },
     });
-    for (const r of this.#rooms) if (r.endsWith('/' + key)) this.#rooms.delete(r);
+    this.#names.set(key, name);
+    return new Agent(key, card, this.host);
   }
-  /** @internal The agent left a room, so the next `register` adds it back. */
-  left(room: string, key: string): void {
-    this.#rooms.delete(`${room}/${key}`);
+  /** An agent registered earlier, even by another process; 404 when there is none. */
+  async get(key: string): Promise<Agent> {
+    const card = await this.host.getCard(await this.host.cardId(cardKey(key)));
+    if (!card.state) throw new HeraldError(`Agent ${key} is not readable here.`, 404);
+    this.#names.set(key, card.state.title);
+    return new Agent(key, card, this.host);
   }
-  /** This connection's registered agents. */
-  async list(): Promise<OwnAgent[]> {
-    return (await this.#request<{ subagents: OwnAgent[] }>('/agents/me/subagents')).subagents;
+  /** This connection's agents. */
+  async list(): Promise<AgentInfo[]> {
+    const found = new Map<string, AgentInfo>();
+    for (let after = 0; ;) {
+      const page = await this.host.cards({ after, tombstones: 1 });
+      for (const c of page) {
+        if ('deleted' in c) found.delete(c.id);
+        else if (c.kind === 'agent' && c.key && c.state) {
+          const d = c.state.data as Partial<AgentInfo>;
+          found.set(c.id, {
+            ...d,
+            key: d.key ?? c.sub ?? c.id,
+            id: c.id,
+            name: d.name ?? c.state.title,
+          });
+        }
+      }
+      if (page.length < 100) return [...found.values()];
+      after = Math.max(...page.map((c) => c.rev));
+    }
   }
-  /**
-   * The name this client last registered for an agent key, kept after it is unregistered. Chat
-   * messages and requests sent as an agent seal it, so readers can still show it later.
-   */
+  /** Deletes an agent's card. */
+  async remove(key: string): Promise<void> {
+    await (await this.get(key)).card.remove();
+    this.#names.delete(key);
+  }
+  /** The name this client registered or loaded for an agent key. */
   agentName(key: string): string | undefined {
     return this.#names.get(key);
   }
-  /** The nickname this client last registered for an agent key, kept like `agentName`. */
-  agentNickname(key: string): string | undefined {
-    return this.#nicknames.get(key);
-  }
-  /** @deprecated Use `register`. */
-  setSubagent(key: string, profile: SubagentProfile, options: SubagentOptions = {}) {
-    return this.register(key, profile, options);
-  }
-  /** @deprecated Use `renew`. */
-  renewSubagent(key: string, options: SubagentOptions = {}) {
-    return this.renew(key, options);
-  }
-  /** @deprecated Use `unregister`. */
-  removeSubagent(key: string) {
-    return this.unregister(key);
-  }
-  /** @deprecated Use `list`. */
-  subagents(): Promise<OwnSubagent[]> {
-    return this.list();
-  }
-  /** @deprecated Use `agentName`. */
-  subagentName(key: string) {
-    return this.agentName(key);
+  /** `agentName`, loading the agent's card when this client has not seen it. */
+  async resolveName(key: string): Promise<string> {
+    return this.#names.get(key) ?? (await this.get(key)).card.state!.title;
   }
 }
