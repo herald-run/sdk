@@ -311,6 +311,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return 0;
       }
       case 'whoami': {
+        if (!token) throw new Error('Not signed in. Run herald login.');
         const [info, account, fingerprint, workspace] = await Promise.all([
           client.token(),
           client.account(),
