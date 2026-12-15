@@ -57,9 +57,11 @@ const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
   teamkey: { team: 'string', kv: 'number', member: 'string' },
   wskey: { n: 'number', member: 'string' },
   chat: { member: 'string', policy: 'number' },
+  // Cards bind the team; the author is the signer, checked against the record's principal.
   card: { team: 'string' },
   item: { team: 'string' },
   live: { team: 'string' },
+  // `board` adds nothing: it is the member's own, bound by `principal`.
 };
 /** Team workspace ids start with `ws_`; personal account ids never do. */
 export const isWorkspace = (account: unknown) =>
@@ -68,9 +70,10 @@ const KEY_INFO = utf8('herald/e2ee/v1 key');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Largest payload JSON, in UTF-8 bytes, whose ciphertext fits the envelope schema. */
 export const MAX_PAYLOAD_BYTES = 134_984;
-/** Recipient caps: chat rooms address every member device; everything else stays at 16. */
+/** Recipient caps: chat rooms, card items and live frames reach every member; the rest 16. */
 export const MAX_RECIPIENTS = 16;
 export const MAX_CHAT_RECIPIENTS = 64;
+const WIDE = ['chat', 'item', 'live'];
 export function checkCtx(ctx: Ctx, expect?: Expect) {
   if (!ctx || typeof ctx !== 'object' || !Object.hasOwn(CTX, ctx.t)) fail('Unknown context type.');
   const ws = isWorkspace(ctx.account);
@@ -169,7 +172,7 @@ export async function seal(input: {
 }): Promise<SealedEnvelope> {
   const { signer, to } = input;
   const { ctx } = input;
-  const cap = ctx?.t === 'chat' ? MAX_CHAT_RECIPIENTS : MAX_RECIPIENTS;
+  const cap = WIDE.includes(ctx?.t) ? MAX_CHAT_RECIPIENTS : MAX_RECIPIENTS;
   if (!to.length || to.length > cap) fail(`Seal to 1 to ${cap} recipients.`);
   checkCtx(ctx);
   const payload = withVersion(input.payload);

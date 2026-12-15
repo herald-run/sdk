@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { actionSchema } from './actions';
-import { sealedEnvelopeSchema } from './e2ee';
+import { recipientSchema, sealedEnvelopeSchema } from './e2ee';
 import { elementTreeSchema, listRowSchema, tableColumnsSchema, textTones } from './elements';
 import { fieldsSchema, validateAnswers, type Field } from './forms';
 import { reviewBlockSchema, reviewImageTypes, type ReviewBlock } from './review';
@@ -311,7 +311,7 @@ const agentKey = z.string().regex(/^[\w.-]{1,64}$/);
 export const principalSchema = z.string().regex(/^[ah]:[\w.@-]{1,200}$/);
 const sealedWithin = (bytes: number, recipients = 16) =>
   sealedEnvelopeSchema.extend({
-    to: sealedEnvelopeSchema.shape.to.max(recipients),
+    to: z.array(recipientSchema).min(1).max(recipients),
     // Base64url of the plaintext plus the AEAD tag, with room for the payload version.
     ct: sealedEnvelopeSchema.shape.ct.max(Math.ceil(((bytes + 64) * 4) / 3)),
   });

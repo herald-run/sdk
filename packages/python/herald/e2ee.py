@@ -400,7 +400,7 @@ def _wrap_key(head, cek, to):
 
 def seal(*, payload: dict, ctx: dict, signer, to: list) -> dict:
     """Encrypts and signs `payload` from `signer` (`.kid`, `.sign_priv`) to `{kid, box}` recipients. `message` and `task` contexts carry the record's `id`."""
-    cap = 64 if isinstance(ctx, dict) and ctx.get("t") == "chat" else 16
+    cap = 64 if isinstance(ctx, dict) and ctx.get("t") in ("chat", "item", "live") else 16
     if not 1 <= len(to) <= cap:
         _fail(f"Seal to 1 to {cap} recipients.")
     _check_ctx(ctx)
