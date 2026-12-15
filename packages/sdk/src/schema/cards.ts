@@ -55,7 +55,7 @@ export const MIN_SIZE: Record<SizeClass, Size> = {
   message: wh(2, 1),
   list: wh(2, 2),
   custom: wh(1, 1),
-  actions: wh(2, 2),
+  actions: wh(2, 1),
   choice: wh(2, 2),
   media: wh(2, 2),
   form: wh(2, 2),

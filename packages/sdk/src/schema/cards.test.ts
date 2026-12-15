@@ -102,7 +102,7 @@ describe('sizes', () => {
   it('has a minimum and a default per kind and template', () => {
     expect(minSize('agent')).toEqual({ w: 1, h: 1 });
     expect(minSize('message')).toEqual({ w: 2, h: 1 });
-    expect(minSize('message', act(1))).toEqual({ w: 2, h: 2 });
+    expect(minSize('message', act(1))).toEqual({ w: 2, h: 1 });
     expect(minSize('list')).toEqual(MIN_SIZE.list);
     expect(minSize('custom', { min: { w: 3, h: 2 } })).toEqual({ w: 3, h: 2 });
     expect(defaultSize('agent')).toEqual({ w: 2, h: 1 });
@@ -122,7 +122,8 @@ describe('sizes', () => {
       h: 1,
     });
     expect(cardSize('message', { size: { w: 1, h: 1 } }, bounds)).toEqual({ w: 2, h: 1 });
-    expect(cardSize('message', act(1), bounds, { w: 2, h: 1 })).toEqual({ w: 2, h: 2 });
+    expect(cardSize('message', act(1), bounds, { w: 2, h: 1 })).toEqual({ w: 2, h: 1 });
+    expect(cardSize('message', act(1), bounds, { w: 1, h: 1 })).toEqual({ w: 2, h: 1 });
     expect(cardSize('message', { size: { w: 12, h: 9 } }, bounds)).toEqual({ w: 8, h: 6 });
     // The region's width wins over the minimum.
     expect(clampSize({ w: 4, h: 2 }, { w: 3, h: 2 }, { w: 2, h: 8 })).toEqual({ w: 2, h: 2 });
