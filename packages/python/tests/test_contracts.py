@@ -118,7 +118,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
 
 
 def like(expected, actual):
-    """`<string>` in a sealed step's result matches any string."""
+    """`<string>` in a sealed step's result or payload matches any string."""
     if expected == "<string>":
         return isinstance(actual, str)
     if isinstance(expected, dict):
@@ -220,7 +220,7 @@ class SealedContractTests(unittest.IsolatedAsyncioTestCase):
                     for dotted, payload in step.get("sealed", {}).items():
                         mine, theirs = at(body, dotted), at(want, dotted)
                         opened = e2ee.open(mine, recipients=[owner.inbox[0]], signers=lambda kid: cert["sign"] if kid == cert["kid"] else None, expect={"t": theirs["ctx"]["t"], "account": scenario["keyring"]["account"]})
-                        self.assertEqual(opened, payload)
+                        self.assertTrue(like(payload, opened), (opened, payload))
                         self.assertEqual({**mine["ctx"], "id": 0}, {**theirs["ctx"], "id": 0})
                         # A new card's or item's ID is random and bound into its context.
                         if "id" in mine["ctx"] and "id" in body:

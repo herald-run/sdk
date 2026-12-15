@@ -197,7 +197,7 @@ it('replays the keyed scenario: seals requests, opens responses', async () => {
         signers: (kid) => (kid === cert.kid ? cert.sign : undefined),
         expect: { t: theirs.ctx.t, account: keyring.account },
       });
-      expect(opened, step.name).toEqual(payload);
+      expect(opened, step.name).toEqual(like(payload));
       expect({ ...mine.ctx, id: 0 }, step.name).toEqual({ ...theirs.ctx, id: 0 });
       // A new card's or item's ID is random and bound into its context.
       if ('id' in mine.ctx && 'id' in body) {

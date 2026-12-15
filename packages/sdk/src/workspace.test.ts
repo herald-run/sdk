@@ -117,8 +117,7 @@ it('opens answers only from members of the card team', async () => {
     const id = crypto.randomUUID();
     const signer = { kid: ws.members.get('user-' + user)!.kid, signPriv: keys.identity.signPriv };
     const ctx = { t: 'item', account: W.workspace, team, card: card.id, id, kind: 'answer' };
-    const request = await e2ee.envelopeDigest(record!.state!);
-    const payload = { type: 'submit', action: 'yes', value: {}, request };
+    const payload = { type: 'submit', action: 'yes', value: {}, request: card.state!.round };
     const to = [{ kid: integration.kid, box: integration.boxPub }];
     const sealed = await e2ee.seal({ payload, ctx, signer, to });
     return { card: card.id, seq: 1, id, kind: 'answer', sender: 'h:user-' + user, at, sealed };

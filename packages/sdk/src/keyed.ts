@@ -545,7 +545,7 @@ export class KeyedSession {
       if (!parsed.success) fail('Malformed card state.');
       this.#learn(parsed.data!.files);
       if (ws) this.#teams.set(record.id, record.team!);
-      return { ...view, state: parsed.data, stateDigest: await e2ee.envelopeDigest(state!) };
+      return { ...view, state: parsed.data };
     } catch (error) {
       if (!(error instanceof E2eeError)) throw error;
       return { ...view, [error.message === NO_ENTRY ? 'locked' : 'unverified']: true };
@@ -575,8 +575,8 @@ export class KeyedSession {
   }
   /**
    * Opens an item of an opened card. Events, answers and declines must come from a person, logs
-   * and rows from the card's owner; an answer must fit the request it answers, and it and a
-   * decline must name that request's `stateDigest`.
+   * and rows from the card's owner. Answers and declines name the request's `round`: one to an
+   * earlier round opens flagged `earlier`; one to this round must fit the request.
    */
   async openItem(card: CardView, record: ItemRecord): Promise<ItemView> {
     const { sealed, ...meta } = record;
@@ -613,17 +613,12 @@ export class KeyedSession {
       const parsed = itemSchema(record.kind).safeParse(opened);
       if (!parsed.success) fail('Malformed item.');
       const payload = parsed.data as ItemPayload;
-      if (record.kind === 'answer' && !fits(card.state, payload as CardEvent))
-        fail('The answer does not match the request.');
-      // Bound to the request's sealed state, so an answer from an earlier round cannot be replayed.
       const answers = record.kind === 'answer' || record.kind === 'decline';
-      if (
-        answers &&
-        (!card.stateDigest || (payload as { request?: string }).request !== card.stateDigest)
-      )
-        fail('The answer is to another version of the request.');
+      const earlier = answers && (payload as { request?: string }).request !== card.state?.round;
+      if (record.kind === 'answer' && !earlier && !fits(card.state, payload as CardEvent))
+        fail('The answer does not match the request.');
       this.#learn((payload as { files?: CardFile[] }).files);
-      return { ...view, payload };
+      return { ...view, payload, ...(earlier && { earlier: true }) };
     } catch (error) {
       if (!(error instanceof E2eeError)) throw error;
       return { ...view, [error.message === NO_ENTRY ? 'locked' : 'unverified']: true };

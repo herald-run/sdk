@@ -23,6 +23,7 @@ function serve(routes: Record<string, unknown> = {}, keys: unknown = directory) 
     const key = Object.keys(routes).find((r) => route.startsWith(r));
     if (!key) return Response.json({ error: 'Not found.' }, { status: 404 });
     const value = routes[key];
+    if (typeof value === 'function') return Response.json(value());
     return value instanceof Response ? value : Response.json(value);
   });
   return seen;
@@ -30,6 +31,7 @@ function serve(routes: Record<string, unknown> = {}, keys: unknown = directory) 
 const body = (seen: { body?: string }[]) => JSON.parse(seen.at(-1)!.body!);
 const approval = {
   title: 'Deploy?',
+  round: 'round-1',
   actions: [
     { id: 'approve', label: 'Approve', values: {} },
     { id: 'reject', label: 'Reject', values: {} },
@@ -132,8 +134,7 @@ it('opens items only from the senders their kind allows, and answers that fit', 
     const card = await new Herald({ apiKey: token, url }).getCard(record.id);
     return card.items();
   };
-  const request = await e2ee.envelopeDigest(record.state!);
-  const submit = { type: 'submit', action: 'approve', value: {}, request };
+  const submit = { type: 'submit', action: 'approve', value: {}, request: approval.round };
   const [ok, wrong, log, forged, other, replayed, unbound] = await open([
     await sealed.sealedItem(record.id, 'answer', submit),
     await sealed.sealedItem(record.id, 'answer', { ...submit, action: 'nope' }, { seq: 2 }),
@@ -143,11 +144,11 @@ it('opens items only from the senders their kind allows, and answers that fit', 
       ...(await sealed.sealedItem(record.id, 'event', submit, { seq: 5 })),
       card: crypto.randomUUID(),
     },
-    // An earlier round's answer, and a decline naming no request.
+    // An earlier round's answer, which need not fit this one, and a decline naming no round.
     await sealed.sealedItem(
       record.id,
       'answer',
-      { ...submit, request: 'r'.repeat(43) },
+      { ...submit, action: 'nope', request: 'round-0' },
       { seq: 6 },
     ),
     await sealed.sealedItem(record.id, 'decline', { type: 'decline' }, { seq: 7 }),
@@ -157,14 +158,15 @@ it('opens items only from the senders their kind allows, and answers that fit', 
   expect(log.payload).toEqual({ lines: ['a'] });
   expect(forged).toMatchObject({ unverified: true });
   expect(other).toMatchObject({ unverified: true });
-  expect([replayed, unbound]).toMatchObject([{ unverified: true }, { unverified: true }]);
+  expect([replayed, unbound]).toMatchObject([{ earlier: true }, { earlier: true }]);
+  expect(ok.earlier).toBeUndefined();
   // The ID and kind are bound: a person's event relabelled as an answer fails.
   const event = await sealed.sealedItem(record.id, 'event', submit);
   expect((await open([{ ...event, kind: 'answer' }]))[0]).toMatchObject({ unverified: true });
 });
 it('waits for the answer through a wake lease and acknowledges what it read', async () => {
   const record = await sealed.sealedCard('message', approval, { status: 'open' });
-  const request = await e2ee.envelopeDigest(record.state!);
+  const { round: request } = approval;
   const answer = await sealed.sealedItem(record.id, 'answer', {
     type: 'submit',
     action: 'approve',
@@ -190,19 +192,39 @@ it('waits for the answer through a wake lease and acknowledges what it read', as
   await expect(card.wait()).rejects.toMatchObject({ status: 410 });
   expect(seen.some((s) => s.route.includes('/lease'))).toBe(true);
 });
-it('takes the newest answer when another consumer already took it', async () => {
+it('takes the newest answer to this round, ignoring earlier rounds', async () => {
   const record = await sealed.sealedCard('message', approval, { status: 'answered' });
   const submit = { type: 'submit', action: 'approve', value: {} };
-  const request = await e2ee.envelopeDigest(record.state!);
-  const old = await sealed.sealedItem(record.id, 'answer', { ...submit, request: 'r'.repeat(43) });
-  const answer = await sealed.sealedItem(record.id, 'answer', { ...submit, request }, { seq: 2 });
+  const item = (request: string, seq: number) =>
+    sealed.sealedItem(record.id, 'answer', { ...submit, request }, { seq });
+  let leased = 0;
+  const [old, answer, earlier] = [
+    await item('round-1', 1),
+    await item('round-1', 2),
+    await item('round-0', 3),
+  ];
   serve({
-    [`GET /api/v1/cards/${record.id}/items`]: { items: [old, answer] },
+    [`GET /api/v1/cards/${record.id}/items`]: { items: [old, answer, earlier] },
     'GET /api/v1/cards/': record,
-    [`POST /api/v1/wakes/${record.id}/lease`]: { items: [] },
+    [`POST /api/v1/wakes/${record.id}/lease`]: () =>
+      leased++ ? {} : { lease: 'l', items: [earlier] },
+    [`POST /api/v1/wakes/${record.id}/ack`]: {},
   });
   const card = await new Herald({ apiKey: token, url }).getCard(record.id);
   expect((await card.wait()).item.id).toBe(answer.id);
+});
+it('opens each request in a new round, which state writes keep', async () => {
+  serve({ 'PUT /api/v1/cards/': { stateRev: 2, rev: 2 } });
+  const herald = new Herald({ apiKey: token, url });
+  const card = await herald.askCard({ title: 'Ship?', actions: ['Yes'] });
+  const round = card.state!.round;
+  expect(round).toEqual(expect.any(String));
+  await card.set({ title: 'Shipped' });
+  await card.flush();
+  expect(card.state!.round).toBe(round);
+  expect((await herald.askCard({ title: 'Again?', actions: ['Yes'] })).state!.round).not.toBe(
+    round,
+  );
 });
 it('reveals secret file fields as downloadable attachments, refusing malformed ones', async () => {
   const id = crypto.randomUUID();

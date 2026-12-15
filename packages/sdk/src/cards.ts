@@ -1,6 +1,6 @@
 import { CHAT_CUT, type KeyedSession } from './keyed.js';
 import { HeraldError } from './http.js';
-import { E2eeError, UNVOUCHED, envelopeDigest } from './e2ee/index.js';
+import { E2eeError, UNVOUCHED } from './e2ee/index.js';
 import type { LiveSocket } from './socket.js';
 import {
   diffPatch,
@@ -219,6 +219,7 @@ export class Card {
     const keys = ctx.keys();
     const meta = Object.fromEntries(Object.entries(init).filter(([k]) => META.includes(k)));
     const state = Object.fromEntries(Object.entries(init).filter(([k]) => !META.includes(k)));
+    if (init.status === 'open') state.round ??= crypto.randomUUID();
     const { kind, team: wanted, sub, ...rest } = meta as CardMeta;
     const agent = sub ?? ctx.agent;
     const keyed = key ? await keys.cardKey(key) : undefined;
@@ -252,8 +253,7 @@ export class Card {
       await card.#resealing(() => card.#store(sealed.state));
       return card;
     }
-    const stateDigest = await envelopeDigest(sealed.sealed);
-    const view: CardView = { ...record, state: sealed.state, stateDigest, e2ee: true };
+    const view: CardView = { ...record, state: sealed.state, e2ee: true };
     return new Card(ctx, view);
   }
   /**
@@ -278,9 +278,10 @@ export class Card {
     this.#view = await keys.openCard(await this.#ctx.request(path(this.id)));
     return this.#view;
   }
-  /** Replaces the state; writes under 10 s apart are coalesced (see `Coalescer`). */
+  /** Replaces the state, keeping a request's round; writes under 10 s apart are coalesced. */
   async set(state: CardStateInput): Promise<void> {
-    await this.#writes.set(this.#ctx.keys().cardState(this.kind, state));
+    const round = state.round ?? this.state?.round;
+    await this.#writes.set(this.#ctx.keys().cardState(this.kind, { ...state, round }));
   }
   /** Changes part of the state: `data` merges as a JSON merge patch, other fields replace. */
   async update(patch: CardPatch): Promise<void> {
@@ -311,14 +312,7 @@ export class Card {
         { sealed, rev: this.#view.stateRev, files },
         { method: 'PUT' },
       );
-      const stateDigest = await envelopeDigest(sealed);
-      this.#view = {
-        ...this.#view,
-        state,
-        stateDigest,
-        stateRev: result.stateRev,
-        rev: result.rev,
-      };
+      this.#view = { ...this.#view, state, stateRev: result.stateRev, rev: result.rev };
     } catch (error) {
       // Only the owner writes state, so a stale revision means another copy of this client.
       if (retried || !(error instanceof HeraldError) || error.code !== cardErrors.stale)
@@ -524,18 +518,19 @@ export class Card {
       if (event.type !== 'submit') throw new HeraldError('Malformed answer.', 502, this.id);
       return { ...(event.action && { action: event.action }), values: event.value as T, item };
     };
+    // Answers to an earlier round of the request never answer this one.
+    const ends = (i: ItemView) => (i.kind === 'answer' || i.kind === 'decline') && !i.earlier;
     // A request answered while another consumer held the lease: its newest answer.
     const idle = async () => {
       const view = await this.refresh();
       if (view.status === 'open' || view.status === undefined) return;
-      const items = await this.items({ before: Number.MAX_SAFE_INTEGER });
-      found = items.filter((i) => i.kind === 'answer' || i.kind === 'decline').at(-1);
+      found = (await this.items({ before: Number.MAX_SAFE_INTEGER })).filter(ends).at(-1);
       if (!found) throw new HeraldError(`Request ${view.status}.`, 410, this.id);
       stop.abort();
     };
     try {
       for await (const item of this.#pump({ signal }, idle, true))
-        if (item.kind === 'answer' || item.kind === 'decline') return answer(item);
+        if (ends(item)) return answer(item);
     } catch (error) {
       if (!signal.aborted) throw error;
     }
@@ -575,7 +570,7 @@ export class Card {
         head,
         state: sealed,
       });
-      this.#view = { ...this.#view, ...record, state, stateDigest: await envelopeDigest(sealed) };
+      this.#view = { ...this.#view, ...record, state };
       this.#writes.stored(state);
       return record.members;
     });

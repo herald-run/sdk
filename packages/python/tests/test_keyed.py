@@ -105,7 +105,7 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
             opened = [await herald._keys.open_item(card.view, {**item, "kind": kind, **({"sender": "h:other"} if kind == "log" else {})}) for kind in ("answer", "log")]
             self.assertEqual([i.get("unverified") for i in opened], [True, True])
 
-    async def test_answers_name_the_request_they_answer_and_wait_takes_the_newest(self):
+    async def test_answers_name_their_round_and_wait_takes_the_newest_of_this_one(self):
         owner = e2ee.keyring_keys(SCENARIO["keyring"])
         runner = DIRECTORY["certificates"][0]["certificate"]
 
@@ -114,20 +114,30 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
             ctx = {"t": "item", "account": ACCOUNT, "card": ASK["id"], "id": item_id, "kind": kind}
             sealed = e2ee.seal(payload={"v": 1, **payload}, ctx=ctx, signer=owner.identity, to=[{"kid": runner["kid"], "box": runner["box"]}])
             return {"card": ASK["id"], "seq": seq, "id": item_id, "kind": kind, "sender": ITEMS[0]["sender"], "at": "t", "sealed": sealed}
-        submit = {"type": "submit", "value": {"approve": True}}
-        # An earlier round's answer, a decline naming no request, then the answer to this one.
-        old, unbound = item(1, "answer", {**submit, "request": "r" * 43}), item(2, "decline", {"type": "decline"})
-        new = item(3, "answer", {**submit, "request": e2ee.envelope_digest(ASK["state"])})
+        submit = {"type": "submit", "value": {"approve": True}, "request": "round-1"}
+        # This round's answers, a decline naming no round, then an earlier round's answer that need not fit.
+        old, new = item(1, "answer", submit), item(2, "answer", submit)
+        unbound, earlier = item(3, "decline", {"type": "decline"}), item(4, "answer", {**submit, "value": {}, "request": "round-0"})
         routes = {
             "GET /api/v1/keys": DIRECTORY,
-            f"GET /api/v1/cards/{ASK['id']}/items": {"items": [old, unbound, new]},
+            f"GET /api/v1/cards/{ASK['id']}/items": {"items": [old, new, unbound, earlier]},
             "GET /api/v1/cards/": ASK,
             f"POST /api/v1/wakes/{ASK['id']}/lease": {"items": []},
         }
         async with client(routes, []) as herald:
             card = await herald.get_card(ASK["id"])
-            self.assertEqual([i.get("unverified") for i in await card.items()], [True, True, None])
+            opened = await card.items()
+            self.assertEqual([(i.get("earlier"), i.get("unverified")) for i in opened], [(None, None), (None, None), (True, None), (True, None)])
             self.assertEqual((await card.wait())["item"]["id"], new["id"])
+
+    async def test_each_request_opens_a_new_round_that_state_writes_keep(self):
+        routes = {"GET /api/v1/keys": DIRECTORY, "POST /api/v1/cards": CREATED, "PUT /api/v1/cards/": {"stateRev": 2, "rev": 2}}
+        async with client(routes, []) as herald:
+            card = await herald.ask_card(title="Ship?", actions=["Yes"])
+            first = card.state["round"]
+            await card.set({"title": "Shipped"})
+            self.assertEqual(card.state["round"], first)
+            self.assertNotEqual((await herald.ask_card(title="Again?", actions=["Yes"])).state["round"], first)
 
     def test_sync_wrapper(self):
         with client({"GET /api/v1/keys": DIRECTORY, "GET /api/v1/cards/": ASK}, [], SyncHerald) as herald:

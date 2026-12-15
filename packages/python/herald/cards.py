@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from .e2ee import UNVOUCHED, E2eeError, envelope_digest
+from .e2ee import UNVOUCHED, E2eeError
 from .http import HeraldError
 from .keyed import CHAT_CUT, json_schema_fields, merge_patch, question_fields
 
@@ -101,6 +101,8 @@ class Card:
         keys = client._keys
         meta = {k: v for k, v in init.items() if k in META}
         state = {k: v for k, v in init.items() if k not in META}
+        if meta.get("status") == "open":
+            state.setdefault("round", str(uuid.uuid4()))
         keyed = keys.card_key(key) if key else None
         card_id = keyed["id"] if keyed else str(uuid.uuid4())
         # A team chat starts with head v1: this connection as owner, then the members.
@@ -119,7 +121,7 @@ class Card:
             card = cls(client, await keys.open_card(await client.request(path(card_id))))
             await card._resealing(lambda: card._store(sealed["state"]))
             return card
-        return cls(client, {"id": card_id, "kind": meta["kind"], **record, "state": sealed["state"], "stateDigest": envelope_digest(sealed["sealed"]), "e2ee": True})
+        return cls(client, {"id": card_id, "kind": meta["kind"], **record, "state": sealed["state"], "e2ee": True})
 
     async def _resealing(self, write):
         """Runs a write; for a team chat whose head, members, keys or policy moved (409 `CHAT_STALE`),
@@ -141,8 +143,8 @@ class Card:
         return self.view
 
     async def set(self, state):
-        """Replaces the state."""
-        state = self.client._keys.card_state(self.kind, state)
+        """Replaces the state, keeping a request's round."""
+        state = self.client._keys.card_state(self.kind, {**state, "round": state.get("round") or (self.state or {}).get("round")})
         await self._resealing(lambda: self._store(state))
 
     async def update(self, **patch):
@@ -164,7 +166,7 @@ class Card:
             fresh = await self.client.request(path(self.id))
             self.view = {**self.view, "stateRev": fresh["stateRev"], **({"chain": fresh["chain"], "members": fresh["members"]} if fresh.get("chain") else {})}
             return await self._store(state, True)
-        self.view = {**self.view, "state": sealed["state"], "stateDigest": envelope_digest(sealed["sealed"]), "stateRev": result["stateRev"], "rev": result["rev"]}
+        self.view = {**self.view, "state": sealed["state"], "stateRev": result["stateRev"], "rev": result["rev"]}
 
     async def live(self, patch):
         """Shows a JSON merge patch on `data` to viewers now, without storing it. Free."""
@@ -276,12 +278,15 @@ class Card:
         expiry raises 410; `timeout` seconds (default 3600) raises 408 and leaves the request open."""
         found = []
 
+        def ends(item):
+            # Answers to an earlier round of the request never answer this one.
+            return item["kind"] in ("answer", "decline") and not item.get("earlier")
+
         async def idle():
             view = await self.refresh()
             if view.get("status") in (None, "open"):
                 return False
-            # Its newest answer: an earlier round's would not verify.
-            item = next((i for i in reversed(await self.items(before=2**53)) if i["kind"] in ("answer", "decline")), None)
+            item = next((i for i in reversed(await self.items(before=2**53)) if ends(i)), None)
             if not item:
                 raise HeraldError(f"Request {view['status']}.", 410, self.id)
             found.append(item)
@@ -290,7 +295,7 @@ class Card:
         try:
             async with asyncio.timeout(timeout), contextlib.aclosing(self._pump(idle=idle, eager=True)) as items:
                 async for item in items:
-                    if item["kind"] in ("answer", "decline"):
+                    if ends(item):
                         found.append(item)
                         break
         except TimeoutError:
@@ -326,7 +331,7 @@ class Card:
             members = [m for m in head["head"]["members"] if m != view["owner"]]
             sealed = await keys.seal_card({**view, "members": members, "chain": [*(view.get("chain") or []), head], "draft": True}, state)
             record = await self.client.request(path(self.id) + "/members", {**change, "head": head, "state": sealed["sealed"]})
-            self.view = {**self.view, **record, "state": state, "stateDigest": envelope_digest(sealed["sealed"])}
+            self.view = {**self.view, **record, "state": state}
             return record["members"]
 
         return await self._resealing(write)

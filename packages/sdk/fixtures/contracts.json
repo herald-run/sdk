@@ -382,8 +382,7 @@
                 "key": "y5gGI0iascAFyVvtPHKm5bm4Xqtx7q2NSrYTSwJ1qIY"
               }
             ]
-          },
-          "stateDigest": "<string>"
+          }
         }
       },
       {
@@ -431,8 +430,8 @@
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
-              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBr3YQzISDgyMcls-kiBvwd0C07TkTxM7jXeKyqDx2lkB82fLw",
+              "sig": "j97fBetkIKKqbvo1fcqguax2wkwGNEWerD-ihXmDFuYibVGjLvjmhk3z0wmmLHu4vQ-E2EW4eTjnZZIIi5u7Dg"
             }
           }
         },
@@ -448,7 +447,8 @@
                 "type": "boolean",
                 "required": true
               }
-            ]
+            ],
+            "round": "<string>"
           }
         },
         "response": {
@@ -491,8 +491,8 @@
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
-              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBr3YQzISDgyMcls-kiBvwd0C07TkTxM7jXeKyqDx2lkB82fLw",
+              "sig": "j97fBetkIKKqbvo1fcqguax2wkwGNEWerD-ihXmDFuYibVGjLvjmhk3z0wmmLHu4vQ-E2EW4eTjnZZIIi5u7Dg"
             },
             "status": "open",
             "deadline": "2030-01-01T00:10:00.000Z"
@@ -527,9 +527,9 @@
                 "type": "boolean",
                 "required": true
               }
-            ]
-          },
-          "stateDigest": "<string>"
+            ],
+            "round": "<string>"
+          }
         }
       },
       {
@@ -578,8 +578,8 @@
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
-              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBr3YQzISDgyMcls-kiBvwd0C07TkTxM7jXeKyqDx2lkB82fLw",
+              "sig": "j97fBetkIKKqbvo1fcqguax2wkwGNEWerD-ihXmDFuYibVGjLvjmhk3z0wmmLHu4vQ-E2EW4eTjnZZIIi5u7Dg"
             },
             "status": "answered",
             "deadline": "2030-01-01T00:10:00.000Z"
@@ -614,9 +614,9 @@
                 "type": "boolean",
                 "required": true
               }
-            ]
-          },
-          "stateDigest": "quT2kle0me63oJX4rPxUa2mqh7W_NbHRiqjyZF2buwQ"
+            ],
+            "round": "round-1"
+          }
         }
       },
       {
@@ -659,8 +659,8 @@
                     }
                   ],
                   "iv": "Qv1i-lQjp-uCf6wD",
-                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdWcth2ryVAfRP4DZFMQ6tyJd1ZWQvNNC0o2EgsTl6RcJ3BhhkgOk1YWnOiH6gzpGqT-soE-kVPcwVzZGi1O4hrGFXo4jqH6JZ0b",
-                  "sig": "Ocx1y2AwRs9-AgOdnUYUXXn8U9h_pjrhVCjdIoGObHkE9vUZRc6oLAl-xqV_AxQnpngvepXt89AmoUltqgKaBg"
+                  "ct": "yzHUMvOD1hQjsU5t1GUmSC0H_-OUovkT6pyVyC9Jx4ptjABOOs-YaaiVdyOVkdWcth2ryVAfRP4DZFMT8P3VeBcCUOPmhOCs-2knTdr-24pEYC6s",
+                  "sig": "-CyLV_MA6oDJuiLLXQM73evuCGx1QwWMmBJD_SaHovecIPuBKJVsea96LDCzGZkVei6ASDcC2i_9HDq-00f9CA"
                 }
               },
               {
@@ -693,8 +693,8 @@
                     }
                   ],
                   "iv": "01hgt2CgTsPzXHE9",
-                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDWHIadmERXVfr3SHmuvAjlYrOInSnBY9UEA5SmwtXdgXrw3DR2wxXx04VP8PXWB-ML_FGxGarFebzSCDUPVV-H0h7CRoYoCgdYY",
-                  "sig": "Jg-RKteK9ueILaI-bpt1-Po_d3RkVGkt0Wd5zWpd0PHiFH_mMZXSZRux5JT_aGu6b4biSMI36rke0Lrxltd9BA"
+                  "ct": "EctJ1vAAOr_ZhYSaaGpzrqBYOBg94604kUaa5UIAUuzvzgA1npTAeRL62Q2HUDWHIadmERXVfr3SHmusGBgEo6NzWGD3QZHHVWt2rZXuF_aE6yGw",
+                  "sig": "hqbgEeerfjqvxTbEIND4DLE_qXeyLc1jJwUIVzOp5ZwUpU8b9fF3geHEaBvj7w4Kt_oi5vmXs09gbhxmpoAvCQ"
                 }
               }
             ]
@@ -714,7 +714,7 @@
               "value": {
                 "approve": true
               },
-              "request": "quT2kle0me63oJX4rPxUa2mqh7W_NbHRiqjyZF2buwQ"
+              "request": "round-1"
             }
           },
           {
@@ -917,8 +917,8 @@
                 }
               ],
               "iv": "ybTEhOSVN-Tr0zw0",
-              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBqmh9t3Rpckx8ll6rdSj68OAw",
-              "sig": "MYm1omH3W6sD06jnEibGqmWrz1zQh4PGOu54h5YT0AufXLNtCuHo-KW_dMu-4q4fnI9cVS8i_3AO_3pyS6n8Dg"
+              "ct": "zaiMUthc3yDjMOzxjm7TcGuYL9D43WOQZOcgWgV8UDHvrRdT1AROakVk9qKdGyn0oeRBUDTmrl2bxpRio65BKRyMX1LyL6KfZglF1rbcd3ATdO9_OZnqFMxeSPqXPunYMnFcfy16034mMn5lox6M4613eBr3YQzISDgyMcls-kiBvwd0C07TkTxM7jXeKyqDx2lkB82fLw",
+              "sig": "j97fBetkIKKqbvo1fcqguax2wkwGNEWerD-ihXmDFuYibVGjLvjmhk3z0wmmLHu4vQ-E2EW4eTjnZZIIi5u7Dg"
             },
             "status": "open",
             "deadline": "2030-01-01T00:10:00.000Z"
@@ -1052,7 +1052,8 @@
                 "type": "secret",
                 "required": true
               }
-            ]
+            ],
+            "round": "<string>"
           }
         },
         "response": {
@@ -1129,9 +1130,9 @@
                 "type": "secret",
                 "required": true
               }
-            ]
-          },
-          "stateDigest": "<string>"
+            ],
+            "round": "<string>"
+          }
         }
       },
       {
@@ -1490,8 +1491,7 @@
           "state": {
             "title": "Staging key",
             "data": {}
-          },
-          "stateDigest": "<string>"
+          }
         }
       },
       {

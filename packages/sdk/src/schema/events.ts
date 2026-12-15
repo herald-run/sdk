@@ -28,7 +28,7 @@ export const cardEventSchema = z.discriminatedUnion('type', [
     files: z.array(fileSchema).max(30).optional(),
     /** Secret fields answered: their values went to the owner alone (`collectSecrets`). */
     secrets: z.array(z.string().max(64)).max(30).optional(),
-    /** An answer's request: the `stateDigest` of the card state it answers. */
+    /** The `round` of the request it answers. */
     request: z.string().max(64).optional(),
   }),
   /** Declines a request, with an optional note. */
@@ -36,7 +36,7 @@ export const cardEventSchema = z.discriminatedUnion('type', [
     type: z.literal('decline'),
     el: elementIdSchema.optional(),
     value: z.string().max(1000).optional(),
-    /** The `stateDigest` of the card state it declines. */
+    /** The `round` of the request it declines. */
     request: z.string().max(64).optional(),
   }),
   /** A list or table row. */
@@ -166,4 +166,6 @@ export type ItemView = Omit<ItemRecord, 'sealed'> & {
   e2ee?: boolean;
   locked?: boolean;
   unverified?: boolean;
+  /** An answer or decline to an earlier round of the request: authentic, but not this round's. */
+  earlier?: boolean;
 };

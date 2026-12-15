@@ -273,7 +273,7 @@ def _omit(value, *keys):
 
 CARD_BYTES, ITEM_BYTES, LIVE_BYTES = 131_072, 65_536, 4096
 CARD_KINDS = ("message", "chat", "agent", "list", "stat", "custom")
-STATE_KEYS = ("title", "body", "size", "min", "data", "face", "detail", "media", "fields", "actions", "requiresReview", "files", "tags", "as")
+STATE_KEYS = ("title", "body", "size", "min", "data", "face", "detail", "media", "fields", "actions", "requiresReview", "files", "tags", "as", "round")
 PERSON_ITEMS, OWNER_ITEMS = ("event", "answer", "decline"), ("log", "row")
 AGENT_KEY = re.compile(r"[\w.-]{1,64}")
 TAG = re.compile(r"[\w.-]{1,40}")
@@ -319,6 +319,8 @@ def check_state(kind, state):
         _invalid("Use at most 4 tags of letters, digits, dots, dashes or underscores.")
     if "as" in s:
         s["as"] = check_sender(s["as"])
+    if "round" in s and not _fits(s["round"], 64):
+        _invalid("Malformed request round.")
     actions = s.get("actions")
     if actions is not None:
         if not isinstance(actions, list) or not 0 < len(actions) <= 8 or not all(isinstance(a, dict) and isinstance(a.get("id"), str) for a in actions) or len({a["id"] for a in actions}) != len(actions):
@@ -372,7 +374,7 @@ def check_item(kind, payload):
     elif p.get("type") not in ("action", "set", "select", "message"):
         _invalid("Unknown event type.")
     if p.get("type") in ("submit", "decline") and "request" in p and not _fits(p["request"], 64):
-        _invalid("Malformed request digest.")
+        _invalid("Malformed request round.")
     return p
 
 
@@ -736,7 +738,7 @@ class KeyedSession:
             self._learn(checked.get("files", []))
             if s.get("ws") is not None:
                 self._teams[record["id"]] = record["team"]
-            return {**view, "state": checked, "stateDigest": e2ee.envelope_digest(state)}
+            return {**view, "state": checked}
         except E2eeError as error:
             return {**view, ("locked" if str(error) == NO_ENTRY else "unverified"): True}
 
@@ -755,7 +757,8 @@ class KeyedSession:
 
     async def open_item(self, card, record):
         """An opened item of an opened card; events, answers and declines must come from a person, logs and rows from the owner.
-        An answer must fit the request, and it and a decline must name that request's `stateDigest`."""
+        Answers and declines name the request's `round`: one to an earlier round opens flagged `earlier`;
+        one to this round must fit the request."""
         record = dict(record)
         sealed = record.pop("sealed")
         view = {**record, "e2ee": True}
@@ -783,13 +786,11 @@ class KeyedSession:
                 payload = check_item(record["kind"], {k: v for k, v in opened.items() if k != "v"})
             except HeraldError:
                 e2ee._fail("Malformed item.")
-            if record["kind"] == "answer" and not answer_fits(card.get("state"), payload):
+            earlier = record["kind"] in ("answer", "decline") and payload.get("request") != (card.get("state") or {}).get("round")
+            if record["kind"] == "answer" and not earlier and not answer_fits(card.get("state"), payload):
                 e2ee._fail("The answer does not match the request.")
-            # Bound to the request's sealed state, so an answer from an earlier round cannot be replayed.
-            if record["kind"] in ("answer", "decline") and (not card.get("stateDigest") or payload.get("request") != card["stateDigest"]):
-                e2ee._fail("The answer is to another version of the request.")
             self._learn(payload.get("files", []))
-            return {**view, "payload": payload}
+            return {**view, "payload": payload, **({"earlier": True} if earlier else {})}
         except E2eeError as error:
             return {**view, ("locked" if str(error) == NO_ENTRY else "unverified"): True}
 

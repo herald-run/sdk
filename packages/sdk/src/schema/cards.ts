@@ -121,6 +121,8 @@ export const cardStateSchema = z.object({
   tags: z.array(tagSchema).max(cardLimits.tags).optional(),
   /** The agent of the owning connection that sent it, with its name then. */
   as: messageSenderSchema.optional(),
+  /** A request's round, new each time it opens; its answers and declines name it as `request`. */
+  round: z.string().max(64).optional(),
 });
 export type CardState = z.infer<typeof cardStateSchema>;
 export type CardStateInput = z.input<typeof cardStateSchema>;
@@ -582,8 +584,6 @@ export function diffPatch(from: unknown, to: unknown): unknown {
 /** A card as a client sees it: state opened and checked, or flagged when it could not be. */
 export type CardView = Omit<CardRecord, 'state'> & {
   state?: CardState;
-  /** `envelopeDigest` of the verified sealed state; answers and declines name it as `request`. */
-  stateDigest?: string;
   e2ee?: boolean;
   /** This client holds no key for the state. */
   locked?: boolean;

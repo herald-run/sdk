@@ -441,7 +441,7 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
             item_id = "00000000-0000-4000-8000-0000000000a" + ("1" if user == "ana" else "2")
             ctx = {"t": "item", "account": W["workspace"], "team": team, "card": card.id, "id": item_id, "kind": "answer"}
             signer = SimpleNamespace(kid=ws.members["user-" + user]["kid"], sign_priv=keys.identity.sign_priv)
-            payload = {"type": "submit", "action": "yes", "value": {}, "request": e2ee.envelope_digest(record["state"])}
+            payload = {"type": "submit", "action": "yes", "value": {}, "request": card.state["round"]}
             sealed = e2ee.seal(payload=payload, ctx=ctx, signer=signer, to=[{"kid": self.kid, "box": self.integration["boxPub"]}])
             return {"card": card.id, "seq": 1, "id": item_id, "kind": "answer", "sender": "h:user-" + user, "at": "2030-01-01T00:00:00.000Z", "sealed": sealed}
         items = [answer("ana"), answer("ben"), answer("ana", "team-all")]
