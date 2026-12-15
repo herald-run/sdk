@@ -274,13 +274,19 @@ class Card:
             raise HeraldError("Wait timed out.", 408, self.id) from None
 
     async def wait(self, *, timeout=3600):
-        """Waits for a request's answer: `{"action", "values", "item"}`. A decline, withdrawal or
-        expiry raises 410; `timeout` seconds (default 3600) raises 408 and leaves the request open."""
+        """Waits for a request's answer: `{"action", "values", "item"}`, one naming the round this
+        instance set, so a server serving an earlier state cannot pass that round's answer. A decline,
+        withdrawal or expiry raises 410; `timeout` seconds (default 3600) raises 408 and leaves the request open."""
         found = []
+        # Only this round's answers, by the round this instance set, never the served state's.
+        round_ = (self.state or {}).get("round")
 
         def ends(item):
-            # Answers to an earlier round of the request never answer this one.
-            return item["kind"] in ("answer", "decline") and not item.get("earlier")
+            if item["kind"] not in ("answer", "decline"):
+                return False
+            if item.get("locked") or item.get("unverified"):
+                return True
+            return (item.get("payload") or {}).get("request") == round_ if round_ else not item.get("earlier")
 
         async def idle():
             view = await self.refresh()

@@ -213,6 +213,27 @@ it('takes the newest answer to this round, ignoring earlier rounds', async () =>
   const card = await new Herald({ apiKey: token, url }).getCard(record.id);
   expect((await card.wait()).item.id).toBe(answer.id);
 });
+it("ignores an earlier round's answer when the server rolls the state back to that round", async () => {
+  const current = await sealed.sealedCard('message', { ...approval, round: 'round-2' });
+  const rolled = await sealed.sealedCard('message', approval, {
+    id: current.id,
+    status: 'answered',
+  });
+  const old = await sealed.sealedItem(current.id, 'answer', {
+    ...{ type: 'submit', action: 'approve', value: {}, request: 'round-1' },
+  });
+  serve({ 'GET /api/v1/cards/': current });
+  const card = await new Herald({ apiKey: token, url }).getCard(current.id);
+  let leased = 0;
+  serve({
+    [`GET /api/v1/cards/${current.id}/items`]: { items: [old] },
+    'GET /api/v1/cards/': rolled,
+    [`POST /api/v1/wakes/${current.id}/lease`]: () =>
+      leased++ ? {} : { lease: 'l', items: [old] },
+    [`POST /api/v1/wakes/${current.id}/ack`]: {},
+  });
+  await expect(card.wait()).rejects.toMatchObject({ status: 410 });
+});
 it('opens each request in a new round, which state writes keep', async () => {
   serve({ 'PUT /api/v1/cards/': { stateRev: 2, rev: 2 } });
   const herald = new Herald({ apiKey: token, url });

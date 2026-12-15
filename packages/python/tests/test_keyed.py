@@ -23,6 +23,15 @@ def client(routes, seen, cls=Herald):
 CREATED = {"owner": "a:1", "members": [], "stateRev": 1}
 
 
+def item(seq, kind, payload):
+    """An item on the asked card, sealed by its person to the runner."""
+    owner, runner = e2ee.keyring_keys(SCENARIO["keyring"]), DIRECTORY["certificates"][0]["certificate"]
+    item_id = str(uuid.uuid4())
+    ctx = {"t": "item", "account": ACCOUNT, "card": ASK["id"], "id": item_id, "kind": kind}
+    sealed = e2ee.seal(payload={"v": 1, **payload}, ctx=ctx, signer=owner.identity, to=[{"kid": runner["kid"], "box": runner["box"]}])
+    return {"card": ASK["id"], "seq": seq, "id": item_id, "kind": kind, "sender": ITEMS[0]["sender"], "at": "t", "sealed": sealed}
+
+
 class KeyedTests(unittest.IsolatedAsyncioTestCase):
     async def test_sends_only_the_auth_part_and_seals_content(self):
         seen = []
@@ -106,14 +115,6 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([i.get("unverified") for i in opened], [True, True])
 
     async def test_answers_name_their_round_and_wait_takes_the_newest_of_this_one(self):
-        owner = e2ee.keyring_keys(SCENARIO["keyring"])
-        runner = DIRECTORY["certificates"][0]["certificate"]
-
-        def item(seq, kind, payload):
-            item_id = str(uuid.uuid4())
-            ctx = {"t": "item", "account": ACCOUNT, "card": ASK["id"], "id": item_id, "kind": kind}
-            sealed = e2ee.seal(payload={"v": 1, **payload}, ctx=ctx, signer=owner.identity, to=[{"kid": runner["kid"], "box": runner["box"]}])
-            return {"card": ASK["id"], "seq": seq, "id": item_id, "kind": kind, "sender": ITEMS[0]["sender"], "at": "t", "sealed": sealed}
         submit = {"type": "submit", "value": {"approve": True}, "request": "round-1"}
         # This round's answers, a decline naming no round, then an earlier round's answer that need not fit.
         old, new = item(1, "answer", submit), item(2, "answer", submit)
@@ -129,6 +130,19 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
             opened = await card.items()
             self.assertEqual([(i.get("earlier"), i.get("unverified")) for i in opened], [(None, None), (None, None), (True, None), (True, None)])
             self.assertEqual((await card.wait())["item"]["id"], new["id"])
+
+    async def test_wait_ignores_an_earlier_rounds_answer_on_a_rolled_back_state(self):
+        old = item(1, "answer", {"type": "submit", "value": {"approve": True}, "request": "round-1"})
+        routes = {"GET /api/v1/keys": DIRECTORY, "GET /api/v1/cards/": ASK}
+        async with client(routes, []) as herald:
+            card = await herald.get_card(ASK["id"])
+            sealed = await herald._keys.seal_card({"id": ASK["id"], "kind": "message", "draft": True}, {**card.state, "round": "round-2"})
+            card.view = await herald._keys.open_card({**ASK, "status": "open", "state": sealed["sealed"]})
+            # The server serves round 1's signed state again, with round 1's approve.
+            routes.update({f"GET /api/v1/cards/{ASK['id']}/items": {"items": [old]}, f"POST /api/v1/wakes/{ASK['id']}/lease": {"items": []}})
+            routes["GET /api/v1/cards/"] = routes.pop("GET /api/v1/cards/")
+            with self.assertRaisesRegex(HeraldError, "Request answered"):
+                await card.wait()
 
     async def test_each_request_opens_a_new_round_that_state_writes_keep(self):
         routes = {"GET /api/v1/keys": DIRECTORY, "POST /api/v1/cards": CREATED, "PUT /api/v1/cards/": {"stateRev": 2, "rev": 2}}

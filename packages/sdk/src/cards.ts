@@ -499,8 +499,9 @@ export class Card {
     }
   }
   /**
-   * Waits for a request's answer. A decline, withdrawal or expiry rejects with 410; `timeout`
-   * (seconds, default 3600) rejects with 408 and leaves the request open.
+   * Waits for a request's answer: one naming the round this instance set, so a server serving an
+   * earlier state cannot pass that round's answer. A decline, withdrawal or expiry rejects with 410;
+   * `timeout` (seconds, default 3600) rejects with 408 and leaves the request open.
    */
   async wait<T extends Answers = Answers>(
     options: { signal?: AbortSignal; timeout?: number } = {},
@@ -518,8 +519,12 @@ export class Card {
       if (event.type !== 'submit') throw new HeraldError('Malformed answer.', 502, this.id);
       return { ...(event.action && { action: event.action }), values: event.value as T, item };
     };
-    // Answers to an earlier round of the request never answer this one.
-    const ends = (i: ItemView) => (i.kind === 'answer' || i.kind === 'decline') && !i.earlier;
+    // Only this round's answers, by the round this instance set, never the served state's.
+    const round = this.state?.round;
+    const mine = (i: ItemView) =>
+      round ? (i.payload as { request?: string } | undefined)?.request === round : !i.earlier;
+    const ends = (i: ItemView) =>
+      (i.kind === 'answer' || i.kind === 'decline') && (!!i.locked || !!i.unverified || mine(i));
     // A request answered while another consumer held the lease: its newest answer.
     const idle = async () => {
       const view = await this.refresh();
