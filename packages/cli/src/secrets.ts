@@ -22,6 +22,8 @@ type Options = {
   label?: string;
   deadline: number;
   timeout: number;
+  /** Called with the card ID once the offer exists, before delivery. */
+  created?: (id: string) => void;
 };
 // Only this fixed message reaches stderr: server errors may contain untrusted values.
 export const secretFailure =
@@ -246,6 +248,7 @@ export async function sendSecretValue(client: Herald, value: string, options: Op
     team: options.team,
     deadline: new Date(Date.now() + seconds * 1000).toISOString(),
   });
+  options.created?.(card.id);
   let complete = false;
   try {
     const signal = AbortSignal.timeout(options.timeout * 1000);

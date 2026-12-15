@@ -135,7 +135,7 @@ it('sends a file exactly as encrypted ciphertext without printing its value', as
   await writeFile(path, canary, { mode: 0o600 });
   const result = await cli('send', '--json', '--secret-file', path);
   expect(await unseal(delivered!, receiver.privateKey)).toBe(canary);
-  expect(JSON.parse(result.stdout).status).toBe('delivered');
+  expect(JSON.parse(result.stdout)).toEqual({ id: expect.any(String), status: 'open' });
   expect(result.stdout + result.stderr + incoming.join('')).not.toContain(canary.split('\n')[0]);
 });
 it('does not overwrite existing files or follow output symlinks', async () => {

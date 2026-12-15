@@ -42,7 +42,7 @@ export const commands: Record<string, Spec> = {
     detail:
       compose +
       '\nWith fields, actions or choices it is a request: it prints the card ID and does not wait (herald wait ID).' +
-      '\n--secret-file offers a secret from a private file (≤16,000 bytes) and waits for its delivery.',
+      '\n--secret-file offers a secret from a private file (≤16,000 bytes), prints the card ID and waits for its delivery.',
   },
   ask: {
     summary: 'Ask the person and wait for the answer',

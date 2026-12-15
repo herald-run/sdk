@@ -364,8 +364,10 @@ export async function main(argv: string[], io: Io): Promise<number> {
             team: values.team,
             deadline: duration(values.deadline || values.timeout || 3600),
             timeout,
+            // Like send, the ID prints at once; the exit code reports the delivery.
+            created: (id) => print(`${id}  open`, { id, status: 'open' }),
           });
-          print(`${result.id}  ${result.status}`, result);
+          if (!values.json) io.err(`Secret ${result.status}.`);
           return 0;
         }
         const asking = command === 'ask';
