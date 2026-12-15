@@ -475,6 +475,10 @@ export class Herald {
   }): Promise<{ token: string; integration: Integration }> {
     return this.request('/integrations', input);
   }
+  /** Human sessions only; `certificate` re-signs the connection's key for the new name. */
+  renameIntegration(id: string, name: string, certificate?: Certificate): Promise<{ ok: true }> {
+    return this.request('/integrations/' + path(id), { name, certificate }, { method: 'PATCH' });
+  }
   /**
    * The account's end-to-end key directory: signed statement and connection certificates. A
    * connection token loads it once and verifies it against its safety code before any sealed call.

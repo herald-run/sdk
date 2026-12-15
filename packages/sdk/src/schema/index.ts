@@ -46,6 +46,8 @@ export interface Integration {
   name: string;
   scopes: Scope[];
   createdAt: string;
+  /** Last API use, about to the minute; absent until first used. */
+  lastActiveAt?: string;
   /** Holds a certified end-to-end key. */
   e2ee?: boolean;
 }
