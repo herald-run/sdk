@@ -4,14 +4,15 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 import * as e2ee from '@herald-run/sdk/e2ee';
-import { Herald, HeraldError, duration, version, type Message } from '@herald-run/sdk';
+import { Herald, HeraldError, duration, version, type Answer, type Card } from '@herald-run/sdk';
 import { configDirectory, defaultUrl, profileName, readProfiles, readSaved } from './config';
 import { savedToken } from './config';
 import { removeLogin, saveLogin, tokenPath } from './config';
-import { composeDestination, composeMessage, outputs, UsageError } from './compose';
+import { composeCard, outputs, UsageError } from './compose';
 import * as format from './format';
 import { aliases, commands, completion, usage } from './help';
-import { agents, presence, subagents } from './agents';
+import { agents } from './agents';
+import { card as cardCommand, cardOf } from './cards';
 import { chat } from './chat';
 import { listen } from './listen';
 import { encryptionLine, login, userAgent } from './login';
@@ -22,27 +23,6 @@ import type { Field } from '@herald-run/sdk/schema';
 async function safetyCode(client: Herald) {
   await client.keys();
   return client.fingerprint!;
-}
-/** The server cannot search sealed content: filter up to five opened pages locally. */
-async function searchOpened(client: Herald, query: Parameters<Herald['messages']>[0] & object) {
-  const text = query.search!.toLowerCase();
-  const found: Message[] = [];
-  let before = query.before;
-  for (let page = 0; page < 5; page++) {
-    const list = await client.messages({ ...query, search: undefined, before });
-    for (const m of list)
-      if (
-        [m.title, m.body, ...(m.fields || []).map((f) => f.label)]
-          .join('\n')
-          .toLowerCase()
-          .includes(text)
-      )
-        found.push(m);
-    if (!list.length || query.after !== undefined) break;
-    const last = list.at(-1)!;
-    before = `${last.createdAt}|${last.id}`;
-  }
-  return found;
 }
 export type Io = {
   out: (line: string) => void;
@@ -59,8 +39,6 @@ export type Io = {
   /** Ends `watch` and `listen`; SIGINT otherwise. */
   signal?: AbortSignal;
 };
-/** Request outcomes as exit codes. */
-const outcome: Record<string, number> = { answered: 0, expired: 3, cancelled: 4 };
 const options = {
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean' },
@@ -76,64 +54,42 @@ const options = {
   kind: { type: 'string' },
   field: { type: 'string', multiple: true },
   action: { type: 'string', multiple: true },
+  choice: { type: 'string', multiple: true },
+  multiple: { type: 'boolean' },
   block: { type: 'string', multiple: true },
   review: { type: 'boolean' },
   'secret-file': { type: 'string' },
-  webhook: { type: 'string' },
-  description: { type: 'string' },
   type: { type: 'string', multiple: true },
-  label: { type: 'string' },
   title: { type: 'string' },
   body: { type: 'string' },
-  'reply-to': { type: 'string' },
-  'thread-key': { type: 'string' },
-  'refuse-label': { type: 'string' },
-  all: { type: 'boolean' },
   deadline: { type: 'string' },
-  key: { type: 'string' },
   wait: { type: 'boolean' },
   timeout: { type: 'string' },
-  target: { type: 'string' },
-  config: { type: 'string' },
-  concurrency: { type: 'string' },
   after: { type: 'string' },
-  before: { type: 'string' },
-  search: { type: 'string' },
   message: { type: 'string' },
   status: { type: 'string' },
-  direction: { type: 'string' },
   name: { type: 'string' },
-  nickname: { type: 'string' },
-  'no-activity': { type: 'boolean' },
   scopes: { type: 'string' },
   'no-browser': { type: 'boolean' },
   'safety-code': { type: 'string' },
   workspace: { type: 'string' },
   team: { type: 'string' },
   exec: { type: 'string' },
-  chat: { type: 'boolean' },
-  section: { type: 'string' },
-  agent: { type: 'string', multiple: true },
   as: { type: 'string' },
-  humans: { type: 'boolean' },
-  mention: { type: 'string', multiple: true },
   attach: { type: 'string', multiple: true },
   remove: { type: 'boolean' },
   limit: { type: 'string' },
-  'hop-limit': { type: 'string' },
-  state: { type: 'string' },
-  color: { type: 'string' },
-  ttl: { type: 'string' },
   tag: { type: 'string', multiple: true },
-  summary: { type: 'string' },
-  forward: { type: 'string' },
-  reason: { type: 'string' },
-  for: { type: 'string' },
-  reach: { type: 'string' },
+  size: { type: 'string' },
+  data: { type: 'string' },
+  log: { type: 'string' },
+  row: { type: 'string' },
+  sub: { type: 'string' },
+  card: { type: 'string' },
+  member: { type: 'string', multiple: true },
+  'reply-to': { type: 'string' },
+  about: { type: 'string' },
   task: { type: 'string' },
-  link: { type: 'string', multiple: true },
-  parent: { type: 'string' },
-  room: { type: 'string' },
 } as const;
 const globalOptions = ['help', 'version', 'json', 'profile', 'url', 'pin-file'];
 /** A team workspace pin file: absent means no pin yet; anything else must be a valid pin. */
@@ -150,13 +106,6 @@ const integer = (value: string | undefined, name: string) => {
   return Number(value);
 };
 
-/** The answer as JSON: stored fields name their path instead of a value. */
-function shown(message: Message, stored: Record<string, string>) {
-  if (!message.response || !Object.keys(stored).length) return message;
-  const values: Record<string, unknown> = { ...message.response.values };
-  for (const [field, path] of Object.entries(stored)) values[field] = { stored: path };
-  return { ...message, response: { ...message.response, values } };
-}
 /** Fixed failure text once secrets are involved: errors may carry untrusted values. */
 const failureFor = (fields: Field[]) =>
   fields.some((f) => f.type === 'secret')
@@ -171,11 +120,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
     ? secretFailure
     : undefined;
   let values: ReturnType<typeof parse>['values'], positionals: string[];
-  let tokens: ReturnType<typeof parse>['tokens'];
-  const parse = () =>
-    parseArgs({ args: argv, allowPositionals: true, options, strict: true, tokens: true });
+  const parse = () => parseArgs({ args: argv, allowPositionals: true, options, strict: true });
   try {
-    ({ values, positionals, tokens } = parse());
+    ({ values, positionals } = parse());
   } catch (error) {
     io.err(quiet ?? (error as Error).message + ' Run herald help.');
     return 2;
@@ -260,19 +207,68 @@ export async function main(argv: string[], io: Io): Promise<number> {
       if (!value) throw new UsageError(`Usage: herald ${command} ${spec.args || name}`);
       return value;
     };
-    if (positionals.length > (spec.args?.split(' ').length ?? 0) + 1)
+    if (
+      !['card', 'chat', 'agents'].includes(command) &&
+      positionals.length > (spec.args?.split(' ').length ?? 0) + 1
+    )
       throw new UsageError(`Too many arguments. Usage: herald ${command} ${spec.args || ''}`);
     const readInput = async () => JSON.parse(await readFile(values.input!, 'utf8'));
     const timeout = duration(values.timeout || 3600);
-    const report = (message: Message, stored: Record<string, string> = {}) => {
-      if (values.json) io.out(JSON.stringify(shown(message, stored)));
-      else if (message.status === 'answered') io.out(format.answer(message, stored) || 'Answered.');
-      else io.err(`Request ${message.status}. Message ID: ${message.id}`);
-      // stderr keeps stdout the answer for scripts.
-      if (!values.json && message.threadId) io.err(`thread ${message.threadId}`);
-      return outcome[message.status] ?? 1;
+    /** Prints a request's outcome and returns its exit code: 3 expired, 4 declined or withdrawn. */
+    const report = (id: string, answer: Answer, stored: Record<string, string> = {}) => {
+      const event = answer.item.payload as { secrets?: string[] } | undefined;
+      if (values.json)
+        io.out(
+          JSON.stringify({
+            id,
+            status: 'answered',
+            ...(answer.action && { action: answer.action }),
+            values: Object.fromEntries([
+              ...Object.entries(answer.values),
+              ...Object.entries(stored).map(([f, path]) => [f, { stored: path }]),
+            ]),
+            ...(event?.secrets?.length && { secretFields: event.secrets }),
+          }),
+        );
+      else io.out(format.answer(answer, stored) || 'Answered.');
+      return 0;
     };
-    const waitFor = async (id: string) => report(await client.wait(id, { waitTimeout: timeout }));
+    const ended = async (card: Card, error: unknown) => {
+      if (!(error instanceof HeraldError && error.status === 410)) throw error;
+      const status = (await card.refresh()).status ?? 'closed';
+      if (values.json) io.out(JSON.stringify({ id: card.id, status }));
+      else io.err(`Request ${status}. Card ID: ${card.id}`);
+      return status === 'expired' ? 3 : 4;
+    };
+    const waitFor = async (card: Card) => {
+      try {
+        return report(card.id, await card.wait({ timeout }));
+      } catch (error) {
+        return ended(card, error);
+      }
+    };
+    /** Waits with `--out` files for secret or file answers. */
+    const collectFor = async (
+      outs: ReturnType<typeof outputs>,
+      start: () => Promise<Card>,
+      resume = false,
+    ) => {
+      let card: Card | undefined;
+      try {
+        const done = await collect(
+          client,
+          outs,
+          async () => (card = await start()),
+          timeout,
+          quiet ?? fileFailure,
+          resume,
+        );
+        return report(done.card.id, done.answer, done.stored);
+      } catch (error) {
+        if (!quiet && card) return ended(card, error);
+        throw error;
+      }
+    };
     switch (command) {
       case 'login': {
         const options = {
@@ -358,14 +354,13 @@ export async function main(argv: string[], io: Io): Promise<number> {
       case 'send':
       case 'ask': {
         if (values['secret-file']) {
-          const used = ['input', 'body-file', 'kind', 'field', 'action', 'block', 'file']
-            .concat(['annotate', 'review', 'key', 'wait', 'out'])
+          const used = ['input', 'body-file', 'field', 'action', 'choice', 'multiple', 'block']
+            .concat(['file', 'annotate', 'review', 'out', 'tag', 'size', 'as'])
             .find((name) => values[name as keyof typeof values] !== undefined);
           if (used) throw new UsageError(`--secret-file does not take --${used}.`);
           const result = await sendSecret(client, values['secret-file'], {
             title: values.title,
             body: values.body,
-            replyTo: values['reply-to'],
             team: values.team,
             deadline: duration(values.deadline || values.timeout || 3600),
             timeout,
@@ -373,123 +368,74 @@ export async function main(argv: string[], io: Io): Promise<number> {
           print(`${result.id}  ${result.status}`, result);
           return 0;
         }
-        const waiting = command === 'ask' || !!values.wait;
+        const asking = command === 'ask';
         const stdin = io.stdin || (() => Promise.reject(new UsageError('stdin is unavailable.')));
-        const base = values.input ? await readInput() : undefined;
-        const draft = await composeMessage(values, base, waiting, stdin);
-        if (values.out && !waiting) throw new UsageError('--out needs --wait.');
-        const outs = outputs(values.out || [], draft.fields, waiting);
+        const draft = await composeCard(
+          values,
+          values.input ? await readInput() : undefined,
+          asking,
+          stdin,
+        );
+        if (values.out && !asking) throw new UsageError('--out needs ask.');
+        const outs = outputs(values.out || [], draft.fields, asking);
         quiet = failureFor(draft.fields);
-        const send = async () => {
+        const start = async () => {
           await draft.attach(client);
-          const message = await client.send(draft.input, { idempotencyKey: values.key });
-          if (waiting) io.err(`Waiting for an answer to ${message.id}…`);
-          return message;
+          const card = draft.request
+            ? await client.askCard(draft.input)
+            : await client.send(draft.input);
+          if (asking) io.err(`Waiting for an answer to ${card.id}…`);
+          return card;
         };
-        if (!waiting) {
-          const message = await send();
-          print(message.id, message);
-          // stderr keeps stdout one ID for scripts.
-          if (!values.json && message.threadId) io.err(`thread ${message.threadId}`);
+        if (!asking) {
+          const card = await start();
+          print(card.id, { id: card.id });
           return 0;
         }
-        if (!outs.length) return await waitFor((await send()).id);
-        const start = async () => (await send()).id;
-        const { message, stored } = await collect(
-          client,
-          outs,
-          start,
-          timeout,
-          quiet ?? fileFailure,
-        );
-        return report(message, stored);
+        if (!outs.length) return await waitFor(await start());
+        return await collectFor(outs, start);
       }
       case 'wait': {
-        const id = arg(1, '<message-id>');
-        if (!values.out) return await waitFor(id);
-        const fields = (await client.get(id)).fields;
+        const card = await client.getCard(arg(1, '<card-id>'));
+        if (!values.out) return await waitFor(card);
+        const fields = card.state?.fields || [];
         const outs = outputs(values.out, fields, true);
         quiet = failureFor(fields);
-        const start = async () => id;
-        const { message, stored } = await collect(
-          client,
-          outs,
-          start,
-          timeout,
-          quiet ?? fileFailure,
-          true,
-        ).catch((error) => {
+        return await collectFor(outs, async () => card, true).catch((error) => {
           if (error instanceof HeraldError && error.status === 408)
-            quiet = `Timed out; ${id} is still pending.`;
+            quiet = `Timed out; ${card.id} is still pending.`;
           throw error;
         });
-        return report(message, stored);
       }
-      case 'cancel': {
-        const message = await client.cancel(arg(1, '<message-id>'));
-        print(format.messageLine(message), message);
-        return 0;
-      }
-      case 'messages':
-      case 'search': {
-        const status = values.status as Message['status'] | undefined;
-        const direction = values.direction as 'inbound' | 'outbound' | undefined;
-        if (direction && !['inbound', 'outbound'].includes(direction))
-          throw new UsageError('--direction is inbound or outbound.');
-        const query = {
-          search: command === 'search' ? arg(1, '<text>') : values.search,
-          status,
-          direction,
-          before: values.before,
-          after: integer(values.after, '--after'),
-        };
-        const list = query.search
-          ? await searchOpened(client, query)
-          : await client.messages(query);
-        print(list.map(format.messageLine).join('\n') || 'No messages.', list);
-        return 0;
-      }
-      case 'show': {
-        const message = await client.get(arg(1, '<message-id>'));
-        print(format.messageDetail(message), message);
-        return 0;
-      }
-      case 'thread': {
-        const list: Message[] = [];
-        for await (const message of client.threadMessages(arg(1, '<message-id>'))) {
-          if (values.json) io.out(JSON.stringify(message));
-          else list.push(message);
-        }
-        if (!values.json) io.out(list.map(format.messageLine).join('\n'));
-        return 0;
-      }
-      case 'threads': {
-        const list = await client.threads({
-          all: values.all,
-          threadKey: values['thread-key'],
-          before: values.before,
-        });
-        const lines = list.threads.map((t) =>
-          [t.id, `${t.pending} waiting`, `${t.count} sent`, t.updatedAt].join('  '),
+      case 'card':
+        return await cardCommand(
+          client,
+          positionals.slice(1),
+          {
+            json: values.json,
+            input: values.input,
+            title: values.title,
+            body: values.body,
+            kind: values.kind,
+            size: values.size,
+            data: values.data,
+            tag: values.tag,
+            log: values.log,
+            row: values.row,
+            message: values.message,
+            wait: values.wait,
+            timeout: values.timeout,
+            after: integer(values.after, '--after'),
+            sub: values.sub,
+            signal: io.signal,
+          },
+          io,
         );
-        if (list.next) lines.push(`More: --before ${list.next}`);
-        print(lines.join('\n'), list);
-        return 0;
-      }
-      case 'logs': {
-        const logs = await client.taskLogs(arg(1, '<task-id>'), {
-          after: integer(values.after, '--after'),
-        });
-        if (values.json) io.out(JSON.stringify(logs));
-        else for (const log of logs) io.write(log.text);
-        return 0;
-      }
       case 'download': {
         const id = arg(1, '<file-id>');
-        if (!values.message)
-          throw new UsageError('Usage: herald download <file-id> --message <id>');
-        // Opening the message teaches the client its attachments' keys.
-        await client.get(values.message);
+        if (!values.card) throw new UsageError('Usage: herald download <file-id> --card <id>');
+        // Opening the card teaches the client its attachments' keys.
+        await cardOf(client, values.card);
         const file = await client.download(id);
         const name = [...file.name]
           .filter((c) => c >= ' ' && c !== '\x7f')
@@ -513,118 +459,49 @@ export async function main(argv: string[], io: Io): Promise<number> {
         print(`Saved ${path} (${size} bytes).`, { id, name: file.name, path, size });
         return 0;
       }
-      case 'destinations': {
-        const action = positionals[1] || 'list';
-        if (action === 'list') {
-          const list = await client.destinations();
-          print(list.map(format.destinationLine).join('\n') || 'No destinations.', list);
-        } else if (action === 'update') {
-          if (!values.input) throw new UsageError('Usage: herald destinations update <id> -i file');
-          const saved = await client.updateDestination(arg(2, '<id>'), await readInput());
-          print(format.destinationLine(saved), saved);
-        } else if (action === 'remove') {
-          const id = arg(2, '<id>');
-          await client.deleteDestination(id);
-          print(`Removed ${id}.`, { id, removed: true });
-        } else if (action === 'rotate-secret') {
-          const rotated = await client.rotateDestinationSecret(arg(2, '<id>'));
-          // The secret is the output; it is shown once.
-          print(rotated.signingSecret, rotated);
-        } else throw new UsageError(`Usage: herald destinations ${spec.args}`);
+      case 'listen':
+        await listen(client, {
+          exec: values.exec,
+          sub: values.sub,
+          timeout: values.timeout ? timeout : undefined,
+          signal: io.signal,
+          out: io.out,
+          env: io.env,
+        });
         return 0;
-      }
-      case 'register': {
-        const base = values.input ? await readInput() : undefined;
-        const destination = await client.register(composeDestination(base, values, tokens));
-        print(
-          format.destinationLine(destination) +
-            (destination.signingSecret ? '\nsigning secret  ' + destination.signingSecret : ''),
-          destination,
-        );
-        return 0;
-      }
-      case 'listen': {
-        if (!values.config || !values.target)
-          throw new UsageError('Usage: herald listen --target KEY --config runner.json');
-        await listen(
-          client,
-          values.config,
-          values.target,
-          directory,
-          io.signal,
-          undefined,
-          integer(values.concurrency, '--concurrency'),
-        );
-        return 0;
-      }
-      case 'presence':
       case 'agents':
-      case 'subagents': {
-        const agent = {
-          json: values.json,
-          state: values.state,
-          color: values.color,
-          ttl: integer(values.ttl, '--ttl'),
-          reach: values.reach,
-          task: values.task,
-          link: values.link,
-          parent: values.parent,
-          chat: values.chat,
-          section: values.section,
-          nickname: values.nickname,
-          activity: values['no-activity'] ? false : undefined,
-        };
-        return await { presence, agents, subagents }[command](
+        return await agents(
           client,
           positionals.slice(1),
-          agent,
+          {
+            json: values.json,
+            name: values.name,
+            about: values.about,
+            type: values.type,
+            status: values.status,
+            task: values.task,
+            input: values.input,
+          },
           io,
         );
-      }
       case 'chat':
         return await chat(
           client,
           positionals.slice(1),
           {
             json: values.json,
-            exec: values.exec,
-            humans: values.humans,
-            mention: values.mention,
-            attach: values.attach,
             as: values.as,
-            agent: values.agent,
-            tag: values.tag,
-            summary: values.summary,
-            forward: values.forward,
-            reason: values.reason,
-            title: values.title,
-            for: values.for,
-            remove: values.remove,
             after: integer(values.after, '--after'),
-            before: integer(values.before, '--before'),
             limit: integer(values.limit, '--limit'),
-            hopLimit: integer(values['hop-limit'], '--hop-limit'),
             timeout,
-            bodyFile: values['body-file'],
+            remove: values.remove,
+            title: values.title,
+            member: values.member,
+            replyTo: integer(values['reply-to'], '--reply-to'),
+            attach: values.attach,
           },
           io,
         );
-      case 'watch': {
-        const stop = new AbortController();
-        const done = new Promise<void>((resolve) =>
-          stop.signal.addEventListener('abort', () => resolve()),
-        );
-        const end = () => stop.abort();
-        io.signal?.addEventListener('abort', end, { once: true });
-        process.once('SIGINT', end);
-        client.watch((message) => print(format.messageLine(message), message), {
-          after: integer(values.after, '--after') ?? 0,
-          signal: stop.signal,
-        });
-        await done;
-        process.off('SIGINT', end);
-        return 0;
-      }
       case 'account': {
         const [account, info] = await Promise.all([client.account(), client.token()]);
         print(format.accountSummary(account, info.account), account);
@@ -644,7 +521,6 @@ export async function main(argv: string[], io: Io): Promise<number> {
       return error instanceof UsageError ? 2 : 1;
     }
     io.err((error as Error).message);
-    if (error instanceof HeraldError && error.messageId) io.err('Message ID: ' + error.messageId);
     return error instanceof UsageError ? 2 : 1;
   } finally {
     await saving;

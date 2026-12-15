@@ -356,6 +356,34 @@ export class Card {
     if (timeout.aborted) throw new HeraldError('Wait timed out.', 408, this.id);
     throw options.signal?.reason ?? new Error('Aborted.');
   }
+  /**
+   * Leases the items waiting for this connection on the card (for the agent `sub`, default the
+   * card's own), opened; undefined when none are free. Call `ack` once they are handled.
+   */
+  async lease(
+    options: { sub?: string; seconds?: number; signal?: AbortSignal } = {},
+  ): Promise<{ items: ItemView[]; ack: (seq?: number) => Promise<void> } | undefined> {
+    const sub = options.sub ?? this.#view.sub;
+    const body = { ...(sub && { sub }), ...(options.seconds && { seconds: options.seconds }) };
+    const leased = await this.#ctx.request<WakeLease>(
+      `/wakes/${encodeURIComponent(this.id)}/lease`,
+      body,
+      { signal: options.signal },
+    );
+    if (!leased.lease || !leased.items.length) return undefined;
+    const keys = this.#ctx.keys();
+    const items = await Promise.all(leased.items.map((i) => keys.openItem(this.#view, i)));
+    const last = Math.max(...leased.items.map((i: ItemRecord) => i.seq));
+    return {
+      items,
+      ack: async (seq = last) => {
+        await this.#ctx.request(`/wakes/${encodeURIComponent(this.id)}/ack`, {
+          lease: leased.lease,
+          seq,
+        });
+      },
+    };
+  }
   /** `eager` acknowledges what was yielded even when the consumer stops (waits take one item). */
   async *#pump(
     options: EventOptions,
@@ -365,40 +393,37 @@ export class Card {
     const live = this.#ctx.live();
     const { signal } = options;
     let wake: (() => void) | undefined;
+    // A frame between a lease and the wait must not be lost.
+    let kicked = false; // eslint-disable-line no-useless-assignment
+    const kick = () => {
+      kicked = true;
+      wake?.();
+    };
     const unsubscribe = live.subscribe((event) => {
-      if (event.type === 'open' || ('card' in event && event.card === this.id)) wake?.();
+      if (event.type === 'open' || ('card' in event && event.card === this.id)) kick();
     });
-    const abort = () => wake?.();
+    const abort = () => kick();
     signal?.addEventListener('abort', abort);
     try {
       while (!signal?.aborted) {
-        const sub = options.sub ?? this.#view.sub;
-        const lease = await this.#ctx.request<WakeLease>(
-          `/wakes/${encodeURIComponent(this.id)}/lease`,
-          sub ? { sub } : {},
-          { signal },
-        );
-        if (lease.lease && lease.items.length) {
-          const keys = this.#ctx.keys();
+        kicked = false;
+        const lease = await this.lease({ sub: options.sub, signal });
+        if (lease) {
           let seen = 0;
-          const ack = (seq: number) =>
-            this.#ctx.request(`/wakes/${encodeURIComponent(this.id)}/ack`, {
-              lease: lease.lease,
-              seq,
-            });
           try {
             for (const item of lease.items) {
               seen = item.seq;
-              yield await keys.openItem(this.#view, item);
+              yield item;
             }
           } finally {
-            if (eager && seen) await ack(seen).catch(() => {});
+            if (eager && seen) await lease.ack(seen).catch(() => {});
           }
-          if (!eager) await ack(Math.max(...lease.items.map((i: ItemRecord) => i.seq)));
+          if (!eager) await lease.ack();
           continue;
         }
         await idle?.();
         if (signal?.aborted) break;
+        if (kicked) continue;
         await new Promise<void>((resolve) => {
           const timer = setTimeout(() => wake?.(), live.connected ? 300_000 : 30_000);
           wake = () => {

@@ -12,7 +12,6 @@ let link = '';
 const key = () => link.split('#k=')[1].split('&')[0].split('.');
 type Server = {
   integrations: Array<{ id: string; name: string; scopes: string[] }>;
-  destinations?: Array<{ id: string; integrationId: string }>;
   keys?: unknown;
   certificate?: () => Promise<unknown>;
   /** Device-token answers served before the pending one and the approval. */
@@ -51,7 +50,6 @@ function server(state: Server) {
         { status: 201 },
       );
     }
-    if (path === '/api/v1/destinations') return Response.json(state.destinations || []);
     if (path === '/api/v1/keys') return Response.json(state.keys || { account, certificates: [] });
     if (path === '/api/v1/keys/device-code/U')
       return Response.json(
@@ -84,9 +82,9 @@ it.each([
   ['without a terminal', undefined, []],
   ['on a declined prompt', '', []],
   [
-    'on an explicit yes, sparing ones with destinations',
+    'on an explicit yes',
     'y',
-    ['DELETE /api/v1/integrations/stale'],
+    ['DELETE /api/v1/integrations/stale', 'DELETE /api/v1/integrations/busy'],
   ],
 ])('revokes older same-name connections only %s', async (_, reply, deletes) => {
   const { calls, created } = server({
@@ -95,7 +93,6 @@ it.each([
       { id: 'busy', name: device, scopes: [...scopes] },
       { id: 'other', name: 'Other device', scopes: [...scopes] },
     ],
-    destinations: [{ id: 'd', integrationId: 'busy' }],
   });
   const log = io();
   const ask = reply === undefined ? undefined : vi.fn(async () => reply);
@@ -116,7 +113,7 @@ it.each([
     { name: device, scopes: ['messages:send', 'messages:read'], certificate },
   ]);
   expect(calls.filter((c) => c.startsWith('DELETE'))).toEqual(deletes);
-  if (ask) expect(ask).toHaveBeenCalledWith(expect.stringContaining('Revoke 1 older'));
+  if (ask) expect(ask).toHaveBeenCalledWith(expect.stringContaining('Revoke 2 older'));
   if (!deletes.length) expect(log.log).toHaveBeenCalledWith(expect.stringContaining('2 older'));
 });
 const answer = (status: number, body?: object, headers: Record<string, string> = {}) =>

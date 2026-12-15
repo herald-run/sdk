@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { build } from 'esbuild';
 import { createKeys, unseal } from '@herald-run/sdk/crypto';
 import { fileKey, sealFile } from '@herald-run/sdk/e2ee';
-import type { Envelope, Message } from '@herald-run/sdk/schema';
+import type { CardRecord, Envelope } from '@herald-run/sdk/schema';
 import * as sealed from '../../sdk/fixtures/sealed';
 const execute = promisify(execFile);
 const canary = 'test-only-secret-with-exact-spacing\n  second line\n';
@@ -17,7 +17,7 @@ let incoming: string[] = [],
   delivered: Envelope | undefined,
   failure = false;
 let receiver: Awaited<ReturnType<typeof createKeys>>;
-let request: Message;
+let request: CardRecord;
 /** Secret-file answers: through a secret envelope, or as an older app's plain attachment. */
 let fileAnswer: 'secret' | 'plain' | undefined;
 const fileId = crypto.randomUUID();
@@ -42,12 +42,22 @@ const server = createServer(async (req, res) => {
   }
   let result: unknown = {};
   if (req.url === '/api/v1/keys') result = sealed.directory;
-  else if (req.url === '/api/v1/messages' && req.method === 'POST')
+  else if (req.url === '/api/v1/cards' && req.method === 'POST')
     result = request = sealed.stored(input);
-  else if (req.url === `/api/v1/messages/${request?.id}`)
-    result = await (fileAnswer === 'plain'
-      ? sealed.sealedAnswer(request, { file: [fileId] }, { attachments: [sentFile] })
-      : sealed.sealedAnswer(request, {}, { secretFields: [fileAnswer ? 'file' : 'secret'] }));
+  else if (req.url === `/api/v1/cards/${request?.id}`) result = request;
+  else if (req.url === `/api/v1/wakes/${request?.id}/lease`)
+    result = {
+      lease: 'l',
+      items: [
+        await sealed.sealedItem(
+          request.id,
+          'answer',
+          fileAnswer === 'plain'
+            ? { type: 'submit', value: { file: [fileId] }, files: [sentFile] }
+            : { type: 'submit', value: {}, secrets: [fileAnswer ? 'file' : 'secret'] },
+        ),
+      ],
+    };
   else if (req.url?.endsWith('/secrets'))
     result = fileAnswer
       ? { file: await sealed.sealedSecret(request.id, 'file', [sentFile]) }
@@ -90,13 +100,11 @@ const cli = (...args: string[]) =>
 it('requests directly into a new owner-only file without stdout/stderr/history plaintext', async () => {
   incoming = [];
   const path = join(folder, 'received');
-  const parent = crypto.randomUUID();
   const args = ['ask', '--json', '--field', 'secret:secret:Token', '--out', path];
-  const result = await cli(...args, '--reply-to', parent);
-  expect(JSON.parse(incoming.find(Boolean)!).replyTo).toBe(parent);
+  const result = await cli(...args);
   expect(await readFile(path, 'utf8')).toBe(canary);
   expect((await stat(path)).mode & 0o777).toBe(0o600);
-  expect(JSON.parse(result.stdout).response.values).toEqual({ secret: { stored: path } });
+  expect(JSON.parse(result.stdout).values).toEqual({ secret: { stored: path } });
   expect(result.stdout + result.stderr + incoming.join('')).not.toContain(canary.split('\n')[0]);
 });
 it('requests a secret file into a new owner-only file without printing it', async () => {
@@ -125,9 +133,7 @@ it('sends a file exactly as encrypted ciphertext without printing its value', as
   incoming = [];
   const path = join(folder, 'source');
   await writeFile(path, canary, { mode: 0o600 });
-  const parent = crypto.randomUUID();
-  const result = await cli('send', '--json', '--secret-file', path, '--reply-to', parent);
-  expect(JSON.parse(incoming.find(Boolean)!).replyTo).toBe(parent);
+  const result = await cli('send', '--json', '--secret-file', path);
   expect(await unseal(delivered!, receiver.privateKey)).toBe(canary);
   expect(JSON.parse(result.stdout).status).toBe('delivered');
   expect(result.stdout + result.stderr + incoming.join('')).not.toContain(canary.split('\n')[0]);

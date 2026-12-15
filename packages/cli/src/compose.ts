@@ -1,13 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
-import { duration, type Attachment, type Herald, type MessageRequest } from '@herald-run/sdk';
+import { duration, type Attachment, type AskRequest, type Herald } from '@herald-run/sdk';
 import {
   actionSchema,
-  destinationSchema,
   fieldSchema,
-  messageInputSchema,
+  messageDraft,
+  requestDraft,
   reviewBlockTypes,
-  type DestinationRegistration,
   type Field,
   type RequestAction,
 } from '@herald-run/sdk/schema';
@@ -16,25 +15,25 @@ import { fileType, uploadPath } from './files';
 import { isSecret, type Output } from './secrets';
 
 export class UsageError extends Error {}
-/** Flags `send`, `ask` and `register` build content from. */
+/** Flags `send` and `ask` build content from. */
 export type Flags = {
   title?: string;
   body?: string;
   input?: string;
   'body-file'?: string;
-  kind?: string;
   field?: string[];
   action?: string[];
+  choice?: string[];
+  multiple?: boolean;
   block?: string[];
   file?: string[];
   annotate?: string[];
   review?: boolean;
-  'reply-to'?: string;
-  'thread-key'?: string;
-  'refuse-label'?: string;
   team?: string;
-  room?: string;
   deadline?: string;
+  tag?: string[];
+  size?: string;
+  as?: string;
 };
 type Json = Record<string, unknown>;
 const problems = (error: z.ZodError) =>
@@ -167,11 +166,21 @@ async function blockSpec(spec: string, read: Read): Promise<{ block: Json; image
   const language = type === 'code' ? languages[extname(path).toLowerCase()] || 'text' : undefined;
   return { block: { type, title, language, text } };
 }
-/** A message from `-i` input and flags, validated before any upload. */
-export async function composeMessage(
+/** `4x2` → `{w: 4, h: 2}`. */
+export function sizeSpec(spec: string) {
+  const m = /^(\d{1,2})x(\d{1,2})$/.exec(spec);
+  if (!m) throw new UsageError('--size is WxH in grid cells, such as 4x2.');
+  return { w: Number(m[1]), h: Number(m[2]) };
+}
+const asks = ['fields', 'actions', 'choices', 'questions', 'schema', 'requiresReview'];
+/**
+ * A card from `-i` input and flags, validated before any upload. `ask` always makes a request;
+ * `send` makes one only when the input has fields, actions, choices or questions.
+ */
+export async function composeCard(
   flags: Flags,
   base: Json | undefined,
-  waiting: boolean,
+  ask: boolean,
   stdin: () => Promise<string>,
 ) {
   if (
@@ -181,20 +190,16 @@ export async function composeMessage(
   )
     throw new UsageError('Only one option can read stdin.');
   const read: Read = (path) => (path === '-' ? stdin() : readFile(path, 'utf8'));
-  const input: Json = base
-    ? { ...base }
-    : { title: 'A message for you', body: '', kind: 'message' };
+  const input: Json = base ? { ...base } : { title: 'A message for you' };
   if (flags.title !== undefined) input.title = flags.title;
   if (flags.team) input.team = flags.team;
+  if (flags.as) input.as = flags.as;
+  if (flags.size) input.size = sizeSpec(flags.size);
+  if (flags.tag?.length) input.tags = [...((input.tags as string[]) || []), ...flags.tag];
   if (flags.body !== undefined && flags['body-file'])
     throw new UsageError('Use --body or --body-file, not both.');
   if (flags.body !== undefined) input.body = flags.body;
   if (flags['body-file']) input.body = await read(flags['body-file']);
-  if (flags.kind) {
-    if (!['message', 'report', 'files'].includes(flags.kind))
-      throw new UsageError('--kind is message, report or files.');
-    input.kind = flags.kind;
-  }
   // In -i input, an annotations field may name a local PDF `file`, relative to the input file.
   const from = flags.input ? dirname(resolve(flags.input)) : '.';
   const pdfs: { field: Json; path: string }[] = [];
@@ -217,7 +222,11 @@ export async function composeMessage(
     pdfs.push({ field, path: pdf(path, `--annotate ${path}`) });
   }
   const actions = [...((input.actions as Json[]) || []), ...(flags.action || []).map(actionSpec)];
-  if (waiting && !fields.length && !actions.length && !input.schema && !input.questions)
+  const choices = [...((input.choices as string[]) || []), ...(flags.choice || [])];
+  if (flags.multiple !== undefined) input.multiple = flags.multiple;
+  const sources = [fields.length, input.questions, input.schema, choices.length].filter(Boolean);
+  const request = ask || asks.some((k) => input[k]) || sources.length > 0 || actions.length > 0;
+  if (ask && !sources.length && !actions.length)
     fields.push({ id: 'reply', type: 'textarea', label: 'Your reply', required: true });
   // Flag actions answer with no values, so they cannot complete a required field or question.
   if (flags.action?.length && (input.questions || fields.some((f) => f.required)))
@@ -226,10 +235,10 @@ export async function composeMessage(
     );
   if (fields.length) input.fields = fields;
   if (actions.length) input.actions = actions;
-  if (fields.length || actions.length || input.questions || waiting) input.kind = 'form';
+  if (choices.length) input.choices = choices;
   // In -i input, an image block may name a local `file` to upload, relative to the input file.
   const images: { block: Json; path: string }[] = [];
-  const blocks = ((input.blocks as Json[]) || []).map((block) => {
+  const media = ((input.media as Json[]) || []).map((block) => {
     if (block.type !== 'image' || typeof block.file !== 'string') return block;
     const { file, ...rest } = block;
     const copy = { alt: basename(file as string), ...rest };
@@ -238,19 +247,14 @@ export async function composeMessage(
   });
   for (const spec of flags.block || []) {
     const { block, image } = await blockSpec(spec, read);
-    blocks.push(block);
+    media.push(block);
     if (image) images.push({ block, path: image });
   }
-  if (blocks.length) input.blocks = blocks;
+  if (media.length) input.media = media;
   if (flags.review) input.requiresReview = true;
-  if (flags['reply-to']) input.replyTo = flags['reply-to'];
-  if (flags['thread-key']) input.threadKey = flags['thread-key'];
-  if (flags['refuse-label']) input.refuseLabel = flags['refuse-label'];
-  if (flags.room) input.room = flags.room;
   if (flags.deadline) {
-    if (input.expiresAt || input.expiresIn)
-      throw new UsageError('Use --deadline or expiresAt, not both.');
-    input.expiresIn = duration(flags.deadline);
+    if (input.deadline) throw new UsageError('Use --deadline or deadline in -i input, not both.');
+    input.deadline = duration(flags.deadline);
   }
   // Each path uploads once, even when it is a --file and an image block or annotated PDF.
   const paths = [
@@ -260,21 +264,35 @@ export async function composeMessage(
       ),
     ),
   ];
-  const attached = (input.attachments as Attachment[]) || [];
+  const attached = (input.files as Attachment[]) || [];
   const fill = (files: Attachment[]) => {
     for (const { block, path } of images)
-      block.attachmentId = files[paths.indexOf(resolve(path))].id;
-    for (const { field, path } of pdfs) field.attachmentId = files[paths.indexOf(resolve(path))].id;
-    input.attachments = [...attached, ...files];
+      block.attachmentId = files[paths.indexOf(resolve(path))]!.id;
+    for (const { field, path } of pdfs)
+      field.attachmentId = files[paths.indexOf(resolve(path))]!.id;
+    if (files.length || attached.length) input.files = [...attached, ...files];
   };
   fill(
-    paths.map((p) => ({ id: crypto.randomUUID(), name: basename(p), size: 0, type: fileType(p) })),
+    paths.map((p) => ({
+      id: crypto.randomUUID(),
+      name: basename(p),
+      size: 0,
+      type: fileType(p),
+      key: 'A'.repeat(43), // placeholder; the upload replaces it
+    })),
   );
-  const parsed = messageInputSchema.safeParse(input);
-  if (!parsed.success) throw new UsageError(problems(parsed.error));
+  let draft;
+  try {
+    // An agent key in `as` is named by the client when it sends.
+    const checked = { ...input, ...(flags.as && { as: undefined }) };
+    draft = request ? requestDraft(checked as never) : messageDraft(checked as never);
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
   return {
-    input: input as MessageRequest,
-    fields: parsed.data.kind === 'secret' ? [] : parsed.data.fields,
+    input: input as AskRequest,
+    request,
+    fields: draft.state.fields || [],
     /** Uploads the files and points image blocks and annotations fields at them. */
     async attach(client: Herald) {
       const files: Attachment[] = [];
@@ -310,40 +328,4 @@ export function outputs(specs: string[], fields: Field[], all: boolean): Output[
   if (all && missing.length)
     throw new UsageError(`Secret fields need --out: ${missing.map((f) => f.id).join(', ')}.`);
   return list;
-}
-type Token = { kind: string; name?: string; value?: string };
-/** A destination from `-i` input and flags; each `--field` belongs to the `--type` before it. */
-export function composeDestination(
-  base: Json | undefined,
-  flags: { target?: string; webhook?: string; description?: string },
-  tokens: Token[],
-): DestinationRegistration {
-  const input: Json = { ...base };
-  if (flags.target) input.key = flags.target;
-  if (flags.webhook) input.transport = { kind: 'webhook', url: flags.webhook };
-  if (flags.description !== undefined) input.description = flags.description;
-  const types = [...((input.types as Json[]) || [])];
-  let current: { fields: Field[] } | undefined;
-  for (const token of tokens) {
-    if (token.kind !== 'option' || !token.value) continue;
-    if (token.name === 'type') {
-      const [id, ...label] = token.value.split(':');
-      current = { fields: [] };
-      types.push({ id, label: label.join(':') || titleCase(id), ...current });
-    } else if (token.name === 'field') {
-      if (!current) throw new UsageError('Each --field follows the --type it belongs to.');
-      const field = fieldSpec(token.value);
-      if (field.type === 'secret' || field.type === 'file')
-        throw new UsageError(
-          `--field ${token.value}: destination types take no secret or file fields.`,
-        );
-      current.fields.push(field);
-    }
-  }
-  input.types = types;
-  if (!types.length)
-    throw new UsageError('Usage: herald register --type ID [--field SPEC]... or -i FILE');
-  const parsed = destinationSchema.safeParse(input);
-  if (!parsed.success) throw new UsageError(problems(parsed.error));
-  return input as DestinationRegistration;
 }
