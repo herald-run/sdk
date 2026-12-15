@@ -93,13 +93,9 @@
             "scopes": [
               "messages:send",
               "messages:read",
-              "destinations:manage",
               "events:read",
               "files:write"
             ],
-            "color": {
-              "mode": "auto"
-            },
             "createdAt": "<time>",
             "e2ee": true
           }

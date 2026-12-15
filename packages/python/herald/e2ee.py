@@ -300,16 +300,6 @@ _WORKSPACE = {
 }
 
 
-def pair_key(principals: list) -> str:
-    """Unique key of a two-person room."""
-    return "|".join(sorted(principals))
-
-
-def room_id(principals: list, nonce: str) -> str:
-    """A chat room id commits to its members and a nonce."""
-    return b64u_encode(H("room", canon({"members": sorted(principals), "nonce": nonce})))
-
-
 def is_workspace(account) -> bool:
     """Team workspace ids start with `ws_`; personal account ids never do."""
     return isinstance(account, str) and account.startswith("ws_")
