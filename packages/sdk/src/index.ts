@@ -2,23 +2,22 @@ import WebSocket from 'ws';
 import type {
   Account,
   Answers,
+  AskInput,
   Attachment,
-  Destination,
-  DestinationRegistration,
   Envelope,
   Certificate,
   Integration,
   KeyDirectory,
-  Message,
-  MessageFilter,
-  MessageRequest,
   MessageSender,
+  CardRecord,
+  CardTombstone,
+  CardView,
   Scope,
   SealedEnvelope,
-  TaskLog,
-  ThreadList,
-  ThreadPage,
+  MessageInput,
+  Wake,
 } from './schema/index.js';
+import { messageDraft, requestDraft } from './schema/index.js';
 import {
   E2eeError,
   fileKey,
@@ -30,90 +29,58 @@ import {
   type WorkspacePin,
 } from './e2ee/index.js';
 import { AgentsClient } from './agents.js';
-import { ChatClient } from './chat.js';
-import { KeyedSession, type FileAttachment, type OpenedLog, type WorkspaceInfo } from './keyed.js';
+import { Chat, type ChatSend } from './chat.js';
+import { KeyedSession, type FileAttachment, type WorkspaceInfo } from './keyed.js';
 import { HeraldError, parseRetryAfter, readError, readJson, retryDelay, sleep } from './http.js';
 import { version } from './version.js';
-import { LiveSocket, type LiveEvent } from './socket.js';
+import { LiveSocket } from './socket.js';
+import { Card, type Answer, type CardContext, type CardInit } from './cards.js';
 import { idleBody, type UploadData } from './upload.js';
 export type {
   Account,
   Answers,
   Attachment,
-  Destination,
-  DestinationRegistration,
   Envelope,
   Field,
   Integration,
+  ItemKind,
+  ItemRecord,
+  ItemView,
   KeyDirectory,
-  Message,
-  MessageFilter,
-  MessageInput,
-  MessageRequest,
   MessageSender,
-  MessageStatus,
+  CardEvent,
+  CardRecord,
+  CardState,
+  CardStateInput,
+  CardStatus,
+  CardTombstone,
+  CardKind,
+  CardView,
   RequestType,
   Scope,
   SessionOptions,
   SessionRequest,
-  Task,
-  TaskLog,
-  ThreadList,
-  ThreadPage,
-  ThreadSummary,
+  Size,
+  Wake,
 } from './schema/index.js';
+export { Coalescer, COALESCE_MS, LOG_BATCH_MS, Card } from './cards.js';
+export type { Answer, AppendInput, EventOptions, CardInit, CardMeta, CardPatch } from './cards.js';
 export { createKeys, seal, unseal } from './schema/crypto.js';
 export { chatFileLimits, chatImageLimits, fileTypeOf } from './schema/index.js';
 export { HeraldError, parseRetryAfter } from './http.js';
-export { agentDetailLimits, agentLinkError, E2eeError } from './e2ee/index.js';
-export type { FileAttachment, OpenedLog, WorkspaceInfo } from './keyed.js';
+export { E2eeError } from './e2ee/index.js';
+export type { FileAttachment, WorkspaceInfo } from './keyed.js';
 export type { WorkspacePin } from './e2ee/index.js';
-export { AgentsClient } from './agents.js';
+export { Agent, AgentsClient } from './agents.js';
+export type { AgentInfo, AgentProfile, AgentStatus } from './agents.js';
+export { Chat, foldMessages, shrinkImage } from './chat.js';
 export type {
-  AgentChat,
-  AgentDetail,
-  AgentLink,
-  AgentOptions,
-  AgentPresence,
-  AgentPresenceOptions,
-  AgentProfile,
-  AgentReach,
-  OwnAgent,
-  OwnSubagent,
-  PresenceState,
-  SubagentOptions,
-  SubagentProfile,
-  SubagentReach,
-} from './agents.js';
-export { ChatClient } from './chat.js';
-export { shrinkImage, type ChatFile } from './images.js';
-export type {
-  ChatFormRules,
-  ChatForward,
-  ChatGroupAgent,
-  ChatGroupOptions,
-  ChatListing,
+  ChatFile,
   ChatMessage,
-  ChatPage,
-  ChatPin,
-  ChatPinEvent,
-  ChatFormState,
-  ChatFormEvent,
-  ChatCloseOptions,
-  ChatPinOptions,
-  ChatRoomOptions,
   ChatReadOptions,
-  ChatRoom,
-  ChatSendOptions,
-  ChatFileInput,
-  ChatWake,
-  ChatRoomEvent,
-  ChatRoomStatus,
-  ChatStatus,
-  ChatStatusInput,
-  ChatStop,
-  RoomAgent,
-  WakeReason,
+  ChatSend,
+  ChatSettings,
+  ChatWaitOptions,
 } from './chat.js';
 export { backoff, LiveSocket } from './socket.js';
 export type { LiveEvent } from './socket.js';
@@ -130,14 +97,6 @@ export type TokenInfo = {
   lastUsedAt: string | null;
   account: { email: string; name: string };
 };
-export type MessageQuery = MessageFilter & {
-  /** Revision feed: changes after this revision, ascending. */
-  after?: number;
-  /** Older page: `createdAt|id` of the last message seen. */
-  before?: string;
-  search?: string;
-  tombstones?: 1;
-};
 /** A streamed file download; read `body` once, or call `bytes()`. */
 export type FileDownload = {
   name: string;
@@ -146,20 +105,29 @@ export type FileDownload = {
   body: ReadableStream<Uint8Array>;
   bytes(): Promise<Uint8Array>;
 };
-export type WaitOptions = { waitTimeout?: number; signal?: AbortSignal };
-type WithSender<T> = T extends unknown
-  ? Omit<T, 'as'> & {
-      /**
-       * Sends as one of this connection's agents: its key, named from `agents.register`, or
-       * `{ key, name }`. The name is sealed, so it stays after the agent is unregistered.
-       */
-      as?: string | MessageSender;
-    }
-  : never;
-/** A message to send; `as` may name an agent key this client registered. */
-export type SendInput = WithSender<MessageRequest>;
-export type AskInput = SendInput & { timeout?: number | string; idempotencyKey?: string };
-export type ActionAnswer<T extends Answers = Answers> = { actionId: string; values: T };
+type WithSender<T> = Omit<T, 'as'> & {
+  /**
+   * Sends as one of this connection's agents: its key, named from `agents.register`, or
+   * `{ key, name }`. The name is sealed, so it stays after the agent is unregistered.
+   */
+  as?: string | MessageSender;
+};
+/** A message card to send; `as` may name an agent key this client registered. */
+export type SendInput = WithSender<MessageInput>;
+/** A request card; see `askInputSchema`. */
+export type AskRequest = WithSender<AskInput>;
+export type WaitOptions = {
+  /** Seconds to wait for the answer (default 3600); the request stays open after. */
+  timeout?: number;
+  signal?: AbortSignal;
+};
+export type CardQuery = {
+  /** Change feed: cards changed after this revision, ascending, 100 per page. */
+  after?: number;
+  tombstones?: 1;
+};
+/** Creates a keyed chat card: its title and the other members' principals. */
+export type ChatInit = Partial<Pick<CardInit, 'title' | 'data' | 'members' | 'notify'>>;
 export type RequestOptions = {
   method?: string;
   idempotencyKey?: string;
@@ -178,13 +146,6 @@ export type UploadOptions = {
   idleTimeout?: number;
   signal?: AbortSignal;
 };
-export type TaskClaim = { task: Message; lease: string; leaseExpiresAt?: string };
-export type TaskUpdate = {
-  lease?: string;
-  status?: 'completed' | 'failed';
-  error?: string;
-  logs?: TaskLog[];
-};
 export type SecretReceiver = {
   claimId?: string;
   publicKey?: JsonWebKey;
@@ -194,14 +155,6 @@ export type SecretReceiver = {
   /** Team workspaces: the claiming member, whose personal identity signed. */
   member?: string;
 };
-/** An answered request: values, the chosen action, and in a team workspace who answered. */
-export type AskDetails<T extends Answers = Answers> = {
-  values: T;
-  actionId?: string;
-  /** The verified member who answered; team workspaces only. */
-  answeredBy?: string;
-  message: Message;
-};
 export type HeraldOptions = {
   apiKey?: string;
   url?: string;
@@ -209,6 +162,11 @@ export type HeraldOptions = {
   userAgent?: string;
   /** Sent as `Herald-Workspace`; tokens are bound to one workspace, so this is optional. */
   workspace?: string;
+  /**
+   * The agent this client acts as (default `HERALD_AGENT`): cards and items it creates carry its
+   * key as `sub`, so people's items wake that agent.
+   */
+  agent?: string;
   /**
    * The newest workspace chain head and roster this token verified, from earlier runs; defaults to
    * `HERALD_PIN` (the pin as JSON). Without one, a fresh client trusts the newest chain and roster
@@ -230,6 +188,7 @@ const RETRIES = 2;
 const UNKEYED =
   'This token has no end-to-end key. Create a new token in Herald (Settings → Connections) or run herald login.';
 const path = (id: string) => encodeURIComponent(id);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const stale = (error: unknown) =>
   error instanceof HeraldError && error.status === 409 && error.code === 'E2EE_STALE_KEY';
 export class Herald {
@@ -241,9 +200,10 @@ export class Herald {
   readonly userAgent: string;
   /** Sent as `Herald-Workspace` when set. */
   readonly workspaceId?: string;
+  /** The agent key this client acts as. */
+  readonly agent?: string;
   #live?: LiveSocket;
   #keyed?: KeyedSession;
-  #chat?: ChatClient;
   #agents?: AgentsClient;
   constructor(options: HeraldOptions = {}) {
     this.base = (options.url || process.env.HERALD_URL || 'https://app.herald.run').replace(
@@ -280,9 +240,11 @@ export class Herald {
             options.pin ??
             (process.env.HERALD_PIN ? parseWorkspacePin(process.env.HERALD_PIN) : undefined),
           onPin: options.onPin,
+          policy: () => this.request('/chats/policy'),
         },
       );
     this.workspaceId = options.workspace;
+    this.agent = options.agent ?? (process.env.HERALD_AGENT || undefined);
     this.maxRetryAfter = options.maxRetryAfter ?? 60;
     this.userAgent = options.userAgent || `herald-sdk-ts/${version}`;
   }
@@ -295,17 +257,14 @@ export class Herald {
     if (!this.#keyed) throw new E2eeError(UNKEYED);
     return this.#keyed;
   }
-  // Tombstones from the revision feed carry no content to open.
-  #open = async <M extends Message>(m: M): Promise<M> =>
-    (m as { deleted?: unknown }).deleted === true ? m : this.#keys.openRecord(m);
-  #openTask = async <M extends Message>(m: M): Promise<M> =>
-    this.#keys.openRecord(m, { task: true });
-  /**
-   * Opens a task delivered outside this client, such as a webhook's `task`; one without sealed
-   * input is `unverified`.
-   */
-  openTask(task: Message): Promise<Message> {
-    return this.#openTask(task);
+  /** What a card handle uses of this client. */
+  get #cards(): CardContext {
+    return {
+      request: (path, body, options) => this.request(path, body, options),
+      keys: () => this.#keys,
+      live: () => this.live,
+      agent: this.agent,
+    };
   }
   #headers(extra: Record<string, string> = {}) {
     return {
@@ -404,81 +363,78 @@ export class Herald {
   account(): Promise<Account> {
     return this.request('/account');
   }
-  /** Sends a message; it is validated locally and its content sealed first. */
-  async send(
-    input: SendInput,
-    options: string | { idempotencyKey?: string } = crypto.randomUUID(),
-  ): Promise<Message> {
-    const idempotencyKey =
-      (typeof options === 'string' ? options : options.idempotencyKey) || crypto.randomUUID();
-    const request = this.#sender(input);
-    const post = async () => {
-      const body = await this.#keys.sealMessage(request, idempotencyKey);
-      return this.request<Message>('/messages', body, { idempotencyKey });
-    };
-    return this.#open(await this.#sealed(post));
-  }
-  #sender(input: SendInput): MessageRequest {
-    if (typeof input.as !== 'string') return input as MessageRequest;
-    const name = this.agents.agentName(input.as);
-    if (!name)
-      throw new HeraldError(
-        `No agent ${input.as} was registered by this client; pass as: { key, name }.`,
-        400,
-      );
-    return { ...input, as: { key: input.as, name } } as MessageRequest;
-  }
-  async get(id: string): Promise<Message> {
-    return this.#open(await this.request<Message>('/messages/' + path(id)));
-  }
-  async thread(id: string, after = 0): Promise<ThreadPage> {
-    const page = await this.request<ThreadPage>(`/messages/${path(id)}/thread?after=${after}`);
-    return { ...page, messages: await Promise.all(page.messages.map(this.#open)) };
+  /** Sends a `message` card: text, or `{title, body, files, media, tags, size}`. */
+  async send(input: string | SendInput): Promise<Card> {
+    const draft = messageDraft(
+      await this.#sender(typeof input === 'string' ? { title: input } : input),
+    );
+    return this.#create(draft);
   }
   /**
-   * This integration's threads, newest first. Without options only threads with a waiting
-   * request are listed; `all` lists every retained thread. `threadKey` finds one named thread.
+   * Asks the person and waits for the answer: `{action, values}`. Text actions answer with
+   * their label as `action`. A decline, withdrawal or expiry rejects with 410.
    */
-  async threads(
-    options: { all?: boolean; threadKey?: string; before?: string } = {},
-  ): Promise<ThreadList> {
-    const query = new URLSearchParams();
-    if (options.all) query.set('state', 'all');
-    if (options.before) query.set('before', options.before);
-    if (options.threadKey) query.set('key', await this.#keys.threadKey(options.threadKey));
-    const text = query.toString();
-    return this.request<ThreadList>('/threads' + (text ? '?' + text : ''));
+  async ask<T extends Answers = Answers>(
+    input: string | AskRequest,
+    options: Omit<AskRequest, 'title'> & WaitOptions = {},
+  ): Promise<Answer<T>> {
+    const { timeout, signal, ...rest } = options;
+    const request = typeof input === 'string' ? { ...rest, title: input } : { ...input, ...rest };
+    const card = await this.askCard(request);
+    const answer = await card.wait<T>({ timeout, signal });
+    const label = card.state?.actions?.find((a) => a.id === answer.action)?.label;
+    const text = label !== undefined && request.actions?.some((a) => a === label);
+    return text ? { ...answer, action: label } : answer;
   }
-  async *threadMessages(id: string): AsyncGenerator<Message> {
-    let after = 0;
-    while (true) {
-      const page = await this.thread(id, after);
-      for (const message of page.messages) yield message;
-      if (page.next === undefined) return;
-      after = page.next;
-    }
+  /** Creates a request (a message card that asks) without waiting; `card.wait()` waits for its answer. */
+  async askCard(input: AskRequest): Promise<Card> {
+    return this.#create(requestDraft((await this.#sender(input)) as AskInput));
   }
-  /**
-   * One page of the revision feed (`after`), or messages matching a filter. The server searches
-   * sender names only; filter opened pages for content.
-   */
-  async messages(query: MessageQuery = {}): Promise<Message[]> {
+  async #create(draft: ReturnType<typeof messageDraft> & { sub?: string }): Promise<Card> {
+    const { state, ...meta } = draft;
+    return this.#sealed(() =>
+      Card.create(this.#cards, { ...meta, ...(state.as && { sub: state.as.key }), ...state }),
+    );
+  }
+  /** Adds file keys and resolves an agent key in `as` to its name (loading its card if needed). */
+  async #sender<T extends { as?: string | MessageSender; files?: FileAttachment[] }>(
+    raw: T,
+  ): Promise<T & { as?: MessageSender }> {
+    const input = raw.files ? { ...raw, files: this.#keys.fileKeys(raw.files) } : raw;
+    if (typeof input.as !== 'string') return input as T & { as?: MessageSender };
+    return { ...input, as: { key: input.as, name: await this.agents.resolveName(input.as) } };
+  }
+  /** Creates or updates this connection's card with `key`; its state is replaced. */
+  card(key: string, init: CardInit): Promise<Card> {
+    return this.#sealed(() => Card.create(this.#cards, init, key));
+  }
+  /** Creates a card without a key. */
+  createCard(init: CardInit): Promise<Card> {
+    return this.#sealed(() => Card.create(this.#cards, init));
+  }
+  /** Loads a card by ID, opened. */
+  async getCard(id: string): Promise<Card> {
+    const record = await this.request<CardRecord>('/cards/' + path(id));
+    return new Card(this.#cards, await this.#keys.openCard(record));
+  }
+  /** One page of the change feed: cards this connection is a member of, opened. */
+  async cards(query: CardQuery = {}): Promise<(CardView | CardTombstone)[]> {
     const search = new URLSearchParams(
       Object.entries(query).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])),
     ).toString();
-    const page = await this.request<Message[]>('/messages' + (search ? '?' + search : ''));
-    return Promise.all(page.map(this.#open));
-  }
-  /** Cancels a pending request this integration sent. */
-  async cancel(id: string): Promise<Message> {
+    const page = await this.request<(CardRecord | CardTombstone)[]>(
+      '/cards' + (search ? '?' + search : ''),
+    );
     const keys = this.#keys;
-    return keys.openRecord(await this.request<Message>(`/messages/${path(id)}/cancel`, {}));
+    return Promise.all(page.map((p) => ('deleted' in p ? p : keys.openCard(p))));
   }
-  /** A task's retained log lines after `after` (a sequence number); sealed lines are opened. */
-  async taskLogs(id: string, options: { after?: number } = {}): Promise<OpenedLog[]> {
-    const query = options.after === undefined ? '' : `?after=${options.after}`;
-    const page = await this.request<{ logs: TaskLog[] }>(`/messages/${path(id)}/logs${query}`);
-    return this.#keys.openLogs(id, page.logs, () => this.request<Message>('/messages/' + path(id)));
+  /** Cards with items this connection has not acknowledged. */
+  wakes(): Promise<Wake[]> {
+    return this.request('/wakes');
+  }
+  /** Sets (or with null removes) this connection's signed webhook for wakes; the secret is returned once. */
+  setHook(url: string | null): Promise<{ url: string | null; secret?: string }> {
+    return this.request('/connections/me/hook', { url }, { method: 'PUT' });
   }
   /**
    * Streams and decrypts an attachment's bytes. Pass the attachment from an opened record, or its
@@ -507,25 +463,6 @@ export class Herald {
       bytes: async () => new Uint8Array(await new Response(body).arrayBuffer()),
     };
   }
-  /** Creates a destination, or updates the one registered with the same `key`. */
-  register(input: DestinationRegistration): Promise<Destination & { signingSecret?: string }> {
-    return this.request('/destinations', input);
-  }
-  /** This integration's destinations. */
-  destinations(): Promise<Destination[]> {
-    return this.request('/destinations');
-  }
-  updateDestination(id: string, input: DestinationRegistration): Promise<Destination> {
-    return this.request('/destinations/' + path(id), input, { method: 'PUT' });
-  }
-  /** Removes a destination and cancels its queued tasks. */
-  deleteDestination(id: string): Promise<{ ok: true }> {
-    return this.request('/destinations/' + path(id), undefined, { method: 'DELETE' });
-  }
-  /** Replaces a webhook destination's signing secret, returned once. */
-  rotateDestinationSecret(id: string): Promise<Destination & { signingSecret: string }> {
-    return this.request(`/destinations/${path(id)}/secret`, {});
-  }
   /** Human sessions only: the account's connections. */
   integrations(): Promise<Integration[]> {
     return this.request('/integrations');
@@ -539,6 +476,10 @@ export class Herald {
   }): Promise<{ token: string; integration: Integration }> {
     return this.request('/integrations', input);
   }
+  /** Human sessions only; `certificate` re-signs the connection's key for the new name. */
+  renameIntegration(id: string, name: string, certificate?: Certificate): Promise<{ ok: true }> {
+    return this.request('/integrations/' + path(id), { name, certificate }, { method: 'PATCH' });
+  }
   /**
    * The account's end-to-end key directory: signed statement and connection certificates. A
    * connection token loads it once and verifies it against its safety code before any sealed call.
@@ -550,38 +491,13 @@ export class Herald {
   deviceCertificate(userCode: string): Promise<Certificate> {
     return this.request('/keys/device-code/' + path(userCode));
   }
-  /** Human sessions only: revokes the token and removes the connection's destinations. */
+  /** Human sessions only: revokes the token and removes the connection's hook. */
   deleteIntegration(id: string): Promise<{ ok: true }> {
     return this.request('/integrations/' + path(id), undefined, { method: 'DELETE' });
   }
-  /** `heartbeat: true` asks for a lease that lapses unless renewed with `heartbeatTask`. */
-  async claimTask(
-    id: string,
-    input: { runnerId: string; heartbeat?: boolean },
-  ): Promise<TaskClaim> {
-    const keys = this.#keys;
-    const claim = await this.request<TaskClaim>(`/tasks/${path(id)}/claim`, input);
-    return { ...claim, task: await keys.openRecord(claim.task, { task: true }) };
-  }
-  heartbeatTask(id: string, lease: string): Promise<{ lease: string; leaseExpiresAt: string }> {
-    return this.request(`/tasks/${path(id)}/heartbeat`, { lease });
-  }
-  /** Reports logs and/or the outcome, both sealed; log batches retry safely. */
-  async updateTask(
-    id: string,
-    update: TaskUpdate,
-    options: Pick<RequestOptions, 'idempotencyKey' | 'retry'> = {},
-  ): Promise<Message> {
-    const record = () => this.request<Message>('/messages/' + path(id));
-    const post = async () => {
-      const body = await this.#keys.sealUpdate(id, update, record);
-      return this.request<Message>(`/tasks/${path(id)}/update`, body, options);
-    };
-    return this.#openTask(await this.#sealed(post));
-  }
   /** Consumes the encrypted envelopes of an answered request's secret fields. */
   collectSecrets(id: string): Promise<Record<string, Envelope | SealedEnvelope>> {
-    return this.request(`/messages/${path(id)}/secrets`, {});
+    return this.request(`/cards/${path(id)}/secrets`, {});
   }
   /**
    * `collectSecrets`, decrypted with this client's key: text for secret fields, attachments for
@@ -594,7 +510,7 @@ export class Herald {
     for (const [field, envelope] of Object.entries(envelopes)) {
       if (!('ct' in envelope)) throw new E2eeError('This secret is not end-to-end encrypted.');
       values[field] = await keys.openSecret(id, field, envelope, () =>
-        this.request<Message>('/messages/' + path(id)),
+        this.request<CardRecord>('/cards/' + path(id)),
       );
     }
     return values;
@@ -609,11 +525,11 @@ export class Herald {
   ): Promise<SecretReceiver> {
     const keys = this.#keys;
     const receiver = await this.request<SecretReceiver>(
-      `/messages/${path(id)}/secret-receiver`,
+      `/cards/${path(id)}/secret-receiver`,
       undefined,
       options,
     );
-    return keys.checkReceiver(id, receiver, () => this.request<Message>('/messages/' + path(id)));
+    return keys.checkReceiver(id, receiver, () => this.request<CardRecord>('/cards/' + path(id)));
   }
   /** Deposits the value sealed to the claimed receiver's key; repeating the same deposit is safe. */
   deliverSecret(
@@ -621,210 +537,47 @@ export class Herald {
     input: { claimId: string; envelope: Envelope },
     options: { signal?: AbortSignal } = {},
   ): Promise<unknown> {
-    return this.request(`/messages/${path(id)}/secret-delivery`, input, options);
+    return this.request(`/cards/${path(id)}/secret-delivery`, input, options);
   }
-  async ask<T extends Answers = Answers>(input: AskInput, options: WaitOptions = {}): Promise<T> {
-    return (await this.answer(input, options)).response!.values as T;
+  /** The ID of this connection's card with `key`. */
+  async cardId(key: string): Promise<string> {
+    return (await this.#keys.cardKey(key)).id;
   }
-  /** Like `ask`, with the chosen action, the record and, in a team workspace, who answered. */
-  async askDetails<T extends Answers = Answers>(
-    input: AskInput,
-    options: WaitOptions = {},
-  ): Promise<AskDetails<T>> {
-    const message = await this.answer(input, options);
-    const { values, actionId } = message.response!;
-    return { values: values as T, actionId, answeredBy: message.answeredBy, message };
-  }
-  async askAction<T extends Answers = Answers>(
-    input: AskInput & { actions: NonNullable<MessageRequest['actions']> },
-    options: WaitOptions = {},
-  ): Promise<ActionAnswer<T>> {
-    if (!input.actions?.length) throw new Error('askAction requires declared actions.');
-    const result = await this.answer(input, options);
-    const response = result.response;
-    if (!response?.actionId || !input.actions.some((action) => action.id === response.actionId))
-      throw new HeraldError('The response does not identify a declared action.', 502, result.id);
-    return { actionId: response.actionId, values: response.values as T };
-  }
-  private async answer(input: AskInput, options: WaitOptions): Promise<Message> {
-    const { timeout, idempotencyKey, ...message } = input;
-    if (timeout !== undefined && (message.expiresAt || message.expiresIn))
-      throw new Error('Use timeout or expiresAt, not both.');
-    if (timeout !== undefined) message.expiresIn = duration(timeout);
-    const sent = await this.send({ ...message, kind: 'form' }, idempotencyKey);
-    const result = await this.wait(sent.id, options);
-    if (result.status !== 'answered')
-      throw new HeraldError(`Request ${result.status}.`, 410, sent.id);
-    if (result.locked || result.unverified)
-      throw new HeraldError('The answer could not be verified.', 502, sent.id);
-    return result;
-  }
-  /** End-to-end encrypted chat rooms: list, read, send, wait and listen. */
-  get chat(): ChatClient {
-    return (this.#chat ??= new ChatClient(
-      (path, body, options) => this.request(path, body, options),
-      () => this.#keys,
-      () =>
-        new WebSocket(this.base.replace(/^http/, 'ws') + '/api/v1/chats/stream', {
-          headers: this.#headers(),
-          followRedirects: false,
-        }),
-      (route, init) =>
-        fetch(this.base + '/api/v1' + route, {
+  /**
+   * A chat on a card: a card ID, a `Card`, or a key of this connection's (an agent card is
+   * `agent:<key>`). With `init` the keyed card is created as a `chat` card, or updated.
+   */
+  chat(target: string | Card, init: ChatInit = {}): Chat {
+    const as = (a: ChatSend['as']) =>
+      typeof a === 'string'
+        ? this.agents.resolveName(a).then((name) => ({ key: a, name }))
+        : Promise.resolve(a);
+    return new Chat(async () => {
+      if (typeof target !== 'string') return target;
+      if (UUID.test(target)) return this.getCard(target);
+      if (init.title)
+        return this.card(target, {
           ...init,
-          headers: this.#headers(),
-          redirect: 'manual',
-        }),
-      (key) => this.agents.agentName(key),
-      (room, key) => this.agents.left(room, key),
-    ));
+          kind: 'chat',
+          title: init.title,
+          data: init.data ?? {},
+        });
+      return this.getCard(await this.cardId(target));
+    }, as);
   }
-  /** The agents this connection registers, shown end-to-end encrypted to its owner. */
+  /** The agents this connection keeps, each an `agent` card shown to its owner. */
   get agents(): AgentsClient {
-    return (this.#agents ??= new AgentsClient(
-      (path, body, options) => this.request(path, body, options),
-      () => this.#keys,
-    ));
+    return (this.#agents ??= new AgentsClient(this));
   }
-  /** The shared live socket; every `wait` and `watch` on this client subscribes to it. */
+  /** The shared live socket; card `events` and `wait` subscribe to it. */
   get live(): LiveSocket {
     return (this.#live ??= new LiveSocket(
       () =>
-        new WebSocket(this.base.replace(/^http/, 'ws') + '/ws', {
+        new WebSocket(this.base.replace(/^http/, 'ws') + '/api/v1/stream', {
           headers: this.#headers(),
           followRedirects: false,
         }),
     ));
-  }
-  async wait(id: string, options: WaitOptions = {}): Promise<Message> {
-    const seconds = duration(options.waitTimeout ?? 3600);
-    return new Promise((resolve, reject) => {
-      let unsubscribe: (() => void) | undefined,
-        fallback: ReturnType<typeof setTimeout> | undefined,
-        revision = -1,
-        done = false,
-        checking = false,
-        again = false;
-      const finish = (message?: Message, error?: unknown) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timeout);
-        clearTimeout(fallback);
-        unsubscribe?.();
-        options.signal?.removeEventListener('abort', abort);
-        if (message) resolve(message);
-        else reject(error);
-      };
-      const abort = () => finish(undefined, options.signal?.reason || new Error('Aborted.'));
-      const check = async () => {
-        if (done) return;
-        // An event during a check may postdate its read, so it earns one more.
-        if (checking) return void (again = true);
-        checking = true;
-        try {
-          const message = await this.get(id);
-          if (['answered', 'expired', 'cancelled'].includes(message.status)) finish(message);
-        } catch (e) {
-          if (e instanceof HeraldError && e.status < 500 && e.status !== 429) finish(undefined, e);
-        } finally {
-          checking = false;
-          if (again) {
-            again = false;
-            void check();
-          }
-        }
-      };
-      // The fallback poll is slow while the socket delivers events, faster while it is down.
-      const poll = () => {
-        clearTimeout(fallback);
-        if (done) return;
-        fallback = setTimeout(
-          () => {
-            poll();
-            void check();
-          },
-          this.live.connected ? 300_000 : 30_000,
-        );
-      };
-      const wake = (event: LiveEvent) => {
-        if (event.type === 'open' || event.type === 'close') poll();
-        if (event.type === 'close' || event.type === 'event') return;
-        if (event.type === 'sync' && event.revision !== undefined) {
-          if (event.revision <= revision) return;
-          revision = event.revision;
-        }
-        void check();
-      };
-      const timeout = setTimeout(
-        () =>
-          finish(
-            undefined,
-            new HeraldError(
-              'Wait timed out; the request remains available. Resume with its message ID.',
-              408,
-              id,
-            ),
-          ),
-        seconds * 1000,
-      );
-      options.signal?.addEventListener('abort', abort, { once: true });
-      if (options.signal?.aborted) abort();
-      else {
-        unsubscribe = this.live.subscribe(wake);
-        poll();
-        void check();
-      }
-    });
-  }
-  watch(
-    onMessage: (message: Message) => Promise<void> | void,
-    options: { after?: number; signal?: AbortSignal } = {},
-  ): () => void {
-    let cursor = options.after ?? 0,
-      stopped = false,
-      refreshing = false,
-      dirty = false,
-      unsubscribe: (() => void) | undefined,
-      refreshTimer: ReturnType<typeof setTimeout> | undefined;
-    if (!Number.isSafeInteger(cursor) || cursor < 0) throw new Error('Use a nonnegative revision.');
-    const refresh = async () => {
-      dirty = true;
-      if (refreshing || stopped) return;
-      refreshing = true;
-      try {
-        while (dirty && !stopped) {
-          dirty = false;
-          const page = await this.messages({ after: cursor });
-          for (const m of page) {
-            await onMessage(m);
-            cursor = Math.max(cursor, m.revision || 0);
-          }
-          if (page.length === 100) dirty = true;
-        }
-      } catch {
-        if (!stopped) {
-          clearTimeout(refreshTimer);
-          refreshTimer = setTimeout(refresh, 3000);
-        }
-      } finally {
-        refreshing = false;
-      }
-    };
-    const stop = () => {
-      stopped = true;
-      clearTimeout(refreshTimer);
-      unsubscribe?.();
-      options.signal?.removeEventListener('abort', stop);
-    };
-    options.signal?.addEventListener('abort', stop, { once: true });
-    if (options.signal?.aborted) stop();
-    else {
-      unsubscribe = this.live.subscribe((event) => {
-        if (event.type !== 'close') void refresh();
-      });
-      void refresh();
-    }
-    return stop;
   }
   /**
    * Encrypts, reserves and uploads a file; streams abort only after `idleTimeout` without

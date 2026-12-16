@@ -16,7 +16,7 @@ it('waits out Retry-After, even for unkeyed writes the server rejected unprocess
       Response.json({ error: 'Slow down.' }, { status: 429, headers: { 'Retry-After': '2' } }),
     )
     .mockResolvedValueOnce(Response.json({ ok: true }));
-  const result = client().request('/tasks/t/update', { lease: 'l', status: 'failed' });
+  const result = client().request('/cards/p/close', {});
   await vi.advanceTimersByTimeAsync(1999);
   expect(fetch).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(1);
@@ -32,16 +32,16 @@ it('checks status and content type before parsing JSON', async () => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => html());
   const herald = new Herald({ url: 'https://herald.test' });
   // Unkeyed writes never retry a 5xx.
-  await expect(herald.request('/messages/m/cancel', {})).rejects.toMatchObject({
+  await expect(herald.request('/cards/p/close', {})).rejects.toMatchObject({
     status: 502,
     message: 'Herald request failed (502).',
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     async () => new Response('<html>Portal</html>', { headers: { 'Content-Type': 'text/html' } }),
   );
-  await expect(herald.request('/messages')).rejects.toBeInstanceOf(HeraldError);
+  await expect(herald.request('/cards')).rejects.toBeInstanceOf(HeraldError);
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-  expect(await herald.request('/messages/m', undefined, { method: 'DELETE' })).toBeUndefined();
+  expect(await herald.request('/cards/p', undefined, { method: 'DELETE' })).toBeUndefined();
 });
 it('leaves retries to callers that opt out', async () => {
   const keyed = await keyedClient();
@@ -51,7 +51,7 @@ it('leaves retries to callers that opt out', async () => {
       Response.json({ error: 'Slow down.' }, { status: 429, headers: { 'Retry-After': '1' } }),
     );
   await expect(
-    keyed.updateTask('t', { lease: 'l', logs: [] }, { idempotencyKey: 'k', retry: false }),
+    keyed.request('/cards/p/items', {}, { idempotencyKey: 'k', retry: false }),
   ).rejects.toMatchObject({ status: 429, retryAfter: 1 });
   expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -87,9 +87,9 @@ it('calls the token and ping endpoints', async () => {
   expect(await herald.revokeToken()).toBeUndefined();
   expect(seen).toEqual(['GET /api/ping', 'GET /api/v1/token', 'DELETE /api/v1/token']);
 });
-it('passes revision-feed tombstones through unopened', async () => {
+it('passes change-feed tombstones through unopened', async () => {
   const herald = await keyedClient();
-  const tombstone = { id: 'gone', revision: 3, deleted: true };
+  const tombstone = { id: 'gone', rev: 3, deleted: true };
   vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([tombstone]));
-  expect(await herald.messages({ after: 2, tombstones: 1 })).toEqual([tombstone]);
+  expect(await herald.cards({ after: 2, tombstones: 1 })).toEqual([tombstone]);
 });

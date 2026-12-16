@@ -264,16 +264,11 @@ async function connect(
 async function revokeOlder(human: Herald, name: string, older: Integration[], io: LoginIo) {
   const kept = `${older.length} older ${name} connection(s) remain; revoke unused ones in Settings.`;
   if (!io.ask) return io.log(kept);
-  // Revoking also removes a connection's destinations, so those that own any are never offered.
-  const owners = new Set((await human.destinations()).map((d) => d.integrationId));
-  const idle = older.filter((i) => !owners.has(i.id));
-  const answer = idle.length
-    ? await io.ask(
-        `Revoke ${idle.length} older ${name} connection(s) without destinations? Anything still using their tokens stops working. [y/N]: `,
-      )
-    : '';
+  const answer = await io.ask(
+    `Revoke ${older.length} older ${name} connection(s)? Anything still using their tokens stops working. [y/N]: `,
+  );
   if (!/^y(es)?$/i.test(answer.trim())) return io.log(kept);
-  for (const old of idle)
+  for (const old of older)
     await human
       .deleteIntegration(old.id)
       .catch(() => io.log(`Could not revoke an older ${name} connection; revoke it in Settings.`));

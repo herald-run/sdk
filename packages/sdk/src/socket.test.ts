@@ -17,7 +17,7 @@ vi.mock('ws', async () => {
     },
   };
 });
-import { backoff, Herald, LiveSocket, type Message } from './index';
+import { backoff, Herald, LiveSocket, Card, type CardView } from './index';
 class FakeSocket extends EventEmitter {
   closed = false;
   terminated = false;
@@ -120,73 +120,48 @@ it('pings every 30 s and drops a socket that misses a pong', () => {
   expect(opened).toHaveLength(2);
   expect(opened[0].sent).toHaveLength(2);
 });
-it('polls slowly while the socket is up and checks only on newer sync revisions', async () => {
+it('leases card events on matching frames, polls slowly while the socket is up and shares it', async () => {
   vi.useFakeTimers();
   const client = new Herald({ apiKey: 'test-only', url: 'https://herald.test' });
-  let release = () => {};
-  const get = vi
-    .spyOn(client, 'get')
-    .mockImplementationOnce(
-      () => new Promise((r) => (release = () => r({ status: 'pending' } as Message))),
-    )
-    .mockResolvedValue({ status: 'pending' } as Message);
+  const request = vi.fn(async () => ({ lease: null, items: [] }));
+  const ctx = { request: request as never, keys: () => ({}) as never, live: () => client.live };
+  const view = (id: string) => ({ id, kind: 'agent', stateRev: 1, rev: 1 }) as CardView;
   const controller = new AbortController();
-  const waiting = client.wait('one', { signal: controller.signal }).catch(() => 'aborted');
+  const { signal } = controller;
+  const drain = (id: string) =>
+    (async () => {
+      for await (const item of new Card(ctx, view(id)).events({ signal })) void item;
+    })();
+  const runs = [drain('one'), drain('two')];
+  expect(sockets).toHaveLength(1);
+  expect(sockets[0].url).toBe('wss://herald.test/api/v1/stream');
+  expect(client.live.size).toBe(2);
   const socket = sockets[0] as unknown as EventEmitter;
-  const calls = async () => {
+  const leases = async () => {
     await vi.advanceTimersByTimeAsync(0);
-    return get.mock.calls.length;
+    return request.mock.calls.filter((c: unknown[]) => String(c[0]).includes('/one/')).length;
   };
-  expect(await calls()).toBe(1);
-  // An open during a check earns one more check once it finishes.
+  expect(await leases()).toBe(1);
   socket.emit('open');
-  expect(await calls()).toBe(1);
-  release();
-  expect(await calls()).toBe(2);
+  expect(await leases()).toBe(2);
+  const frame = (data: object | string) =>
+    socket.emit('message', Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)));
+  frame({ type: 'item', card: 'one', seq: 2, kind: 'event', sender: 'h:x' });
+  expect(await leases()).toBe(3);
+  frame({ type: 'item', card: 'two', seq: 2, kind: 'event', sender: 'h:x' });
+  frame('not json');
+  expect(await leases()).toBe(3);
   await vi.advanceTimersByTimeAsync(299_999);
-  expect(await calls()).toBe(2);
+  expect(await leases()).toBe(3);
   await vi.advanceTimersByTimeAsync(1);
-  expect(await calls()).toBe(3);
-  const event = (data: string) => socket.emit('message', Buffer.from(data));
-  event('{"type":"sync","revision":5}');
-  expect(await calls()).toBe(4);
-  event('{"type":"sync","revision":5}');
-  event('{"type":"sync","revision":4}');
-  event('{"type":"other"}');
-  expect(await calls()).toBe(4);
-  // Unparsable or revision-less sync events still wake.
-  event('not json');
-  expect(await calls()).toBe(5);
-  event('{"type":"sync"}');
-  expect(await calls()).toBe(6);
+  expect(await leases()).toBe(4);
   // While the socket is down, the poll returns to 30 s.
   socket.emit('close');
-  expect(await calls()).toBe(6);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(await leases()).toBe(5);
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(await calls()).toBe(7);
+  expect(await leases()).toBe(6);
   controller.abort();
-  expect(await waiting).toBe('aborted');
-});
-it('multiplexes concurrent waits and watches over one WebSocket', async () => {
-  const fetch = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(async (url) =>
-      String(url).includes('?after=')
-        ? Response.json([])
-        : Response.json({ id: String(url).split('/').pop(), status: 'pending' }),
-    );
-  const client = new Herald({ apiKey: 'test-only', url: 'https://herald.test' });
-  const controller = new AbortController();
-  const waits = ['one', 'two', 'three'].map((id) =>
-    client.wait(id, { signal: controller.signal }).catch(() => 'aborted'),
-  );
-  const stop = client.watch(() => {});
-  expect(sockets).toHaveLength(1);
-  expect(sockets[0].url).toBe('wss://herald.test/ws');
-  expect(client.live.size).toBe(4);
-  controller.abort();
-  expect(await Promise.all(waits)).toEqual(['aborted', 'aborted', 'aborted']);
-  stop();
+  await Promise.all(runs);
   expect(client.live.size).toBe(0);
-  expect(fetch).toHaveBeenCalled();
 });

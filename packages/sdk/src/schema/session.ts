@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { answersSchema, fieldsSchema, validateAnswers, type Answers, type Field } from './forms';
+import { fieldsSchema, validateAnswers, type Answers, type Field } from './forms';
 
 const id = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/);
 const option = z
@@ -160,7 +160,7 @@ export function validateRequestValues(type: RequestType, values: Answers) {
   return errors;
 }
 
-/** Stable, harness-neutral payload carried with the normal queued task. */
+/** A launcher submit's session, harness-neutral: what a runner starts from (`sessionRequest`). */
 export interface SessionRequest {
   prompt: string;
   modes: Record<string, string>;
@@ -193,52 +193,5 @@ export function sessionRequest(type: RequestType, values: Answers): SessionReque
           },
         }
       : {}),
-  };
-}
-
-/** The typed session part of a `POST /outbox` request; `attachments` are uploaded file IDs. */
-export const sessionInputSchema = z
-  .object({
-    prompt: z.string().max(16000),
-    modes: z.record(z.string().max(40), z.string().max(100)).default({}),
-    model: z.string().max(100).optional(),
-    effort: z.string().max(100).optional(),
-    command: z
-      .object({ id: z.string().max(40), arguments: answersSchema.default({}) })
-      .strict()
-      .optional(),
-    attachments: z.array(z.string().uuid()).max(10).optional(),
-  })
-  .strict();
-export type SessionInput = z.input<typeof sessionInputSchema>;
-const prefixed = (prefix: string, values: Answers) =>
-  Object.fromEntries(Object.entries(values).map(([id, value]) => [prefix + id, value]));
-/** Form values for a typed session payload, as `requestTypeFields` names them. */
-export function sessionValues(session: z.output<typeof sessionInputSchema>): Answers {
-  return {
-    prompt: session.prompt,
-    ...(session.attachments ? { attachments: session.attachments } : {}),
-    ...prefixed('mode_', session.modes),
-    ...(session.model !== undefined ? { model: session.model } : {}),
-    ...(session.effort !== undefined ? { effort: session.effort } : {}),
-    ...(session.command
-      ? { command: session.command.id, ...prefixed('argument_', session.command.arguments) }
-      : {}),
-  };
-}
-/** Splits form values into the typed `POST /outbox` payload: custom values plus the session. */
-export function taskPayload(
-  type: RequestType,
-  values: Answers,
-): { values: Answers; session?: SessionInput } {
-  const session = sessionRequest(type, values);
-  if (!session) return { values };
-  const files = values.attachments;
-  return {
-    values: Object.fromEntries(Object.entries(values).filter(([id]) => !reservedSessionField(id))),
-    session: {
-      ...session,
-      ...(Array.isArray(files) && files.length ? { attachments: files as string[] } : {}),
-    },
   };
 }

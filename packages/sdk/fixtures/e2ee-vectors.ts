@@ -346,35 +346,6 @@ export async function generateVectors() {
       { token: 'hdr_legacy-only', parsed: e2ee.parseToken('hdr_legacy-only') },
     ];
     const workspace = await workspaceVectors(random, take, { sets, flip });
-    const members = ['h:user-owner', 'a:agent-one'];
-    const nonce = 'dGVzdC1vbmx5LW5vbmNlLTE';
-    const room = await e2ee.roomId(members, nonce);
-    const chatCases: Case[] = [
-      {
-        name: 'chat',
-        ctx: e2ee.chatContext({
-          account: ACCOUNT,
-          room,
-          id: ID,
-          audience: 'all',
-          sub: '',
-          head: room,
-        }),
-        signer: 'integration',
-        to: ['integration', 'inbox'],
-        payload: { text: 'Deploy finished.' },
-      },
-    ];
-    const chatEnvelopes: (Case & { random: string[]; envelope: SealedEnvelope })[] = [];
-    for (const c of chatCases) {
-      const envelope = await e2ee.seal({
-        payload: c.payload,
-        ctx: c.ctx,
-        signer: signers[c.signer],
-        to: c.to.map((n) => recipients[n]),
-      });
-      chatEnvelopes.push({ ...c, random: take(), envelope });
-    }
     const labelled = await e2ee.certify(keyring, {
       sign: sets.integration.signPub,
       box: sets.integration.boxPub,
@@ -382,28 +353,7 @@ export async function generateVectors() {
       name: 'Build agent',
     });
     take();
-    // A group: the creator signs version 1, then adds a second agent (Ed25519 is deterministic).
-    const creator = members[0]!;
-    const groupRoom = await e2ee.groupRoomId(creator, nonce);
-    const by = { account: ACCOUNT, principal: creator, signer: keys.identity };
-    const first = { room: groupRoom, version: 1, prev: '', owners: [creator], members };
-    const second = {
-      ...first,
-      version: 2,
-      prev: await e2ee.headHash(first),
-      members: [...members, 'a:agent-two'],
-    };
-    const chain = [await e2ee.signChatHead(by, first), await e2ee.signChatHead(by, second)];
-    const group = { creator, room: groupRoom, chain, tip: await e2ee.headHash(second) };
-    const chat = {
-      members,
-      nonce,
-      room,
-      pairKey: e2ee.pairKey(members),
-      envelopes: chatEnvelopes,
-      certificate: labelled,
-      group,
-    };
+    const chat = await chatVectors(take, workspace, sets.integration);
     return {
       _comment:
         'Test-only keys and deterministic randomness. Each case lists its random draws in order.',
@@ -433,6 +383,7 @@ export async function generateVectors() {
       receiver,
       tokens,
       workspace,
+      labelled,
       chat,
     };
   } finally {
@@ -963,5 +914,73 @@ async function workspaceVectors(
       proof: await e2ee.joinProof(secret, claim),
     },
     receiver: { claim: receiverClaim, sig: receiverSig },
+  };
+}
+
+/**
+ * Team chat card vectors: a signed head chain (owner adds and removes, a member leaves), each
+ * head's hash, the recipients of an item at the tip, that item, and chains that must fail.
+ */
+async function chatVectors(
+  take: () => string[],
+  w: Awaited<ReturnType<typeof workspaceVectors>>,
+  integration: e2ee.KeySet,
+) {
+  const ws = await e2ee.verifyWorkspace({ chain: w.chain, roster: w.roster }, w.fingerprint);
+  const ana = await e2ee.keyringKeys(w.keyrings.ana);
+  const ben = await e2ee.keyringKeys(w.keyrings.ben);
+  const agents = new Map(
+    await Promise.all(
+      w.certificates.map(
+        async (c) => [c.name, await e2ee.verifyWorkspaceCertificate(c.certificate, ws)] as const,
+      ),
+    ),
+  );
+  const dir = e2ee.chatDirectory(ws, agents);
+  const card = { id: ID, owner: 'h:user-ana', team: OPS };
+  const sign = (by: string, set: e2ee.KeySet & { kid: string }, head: e2ee.ChatHead) =>
+    e2ee.signChatHead({ account: WS, principal: by, signer: set }, head);
+  const v1 = e2ee.firstChatHead(card, ['h:user-ben', 'a:integration', 'a:destination']);
+  const v2 = await e2ee.nextChatHead(v1, ['h:user-ana', 'h:user-ben', 'a:integration']);
+  const v3 = await e2ee.nextChatHead(v2, ['h:user-ana', 'a:integration']);
+  const chain = [
+    await sign('h:user-ana', ana.identity, v1),
+    await sign('h:user-ana', ana.identity, v2),
+    await sign('h:user-ben', ben.identity, v3),
+  ];
+  const { tip } = await e2ee.verifyChatCard(dir, card, chain);
+  const to = e2ee.chatRecipients(dir, v3, ['h:user-ana', 'a:integration']);
+  take();
+  const ctx = {
+    t: 'chatitem',
+    ...{ account: WS, card: ID, id: TASK_ID, kind: 'message', head: tip, team: OPS, policy: 0 },
+  };
+  const item = await e2ee.seal({ payload: { text: 'hello' }, ctx, signer: ana.identity, to });
+  const negative = [
+    { name: 'non-owner adds', chain: [chain[0], await sign('h:user-ben', ben.identity, v2)] },
+    {
+      name: 'member removes another',
+      chain: [
+        ...chain.slice(0, 2),
+        await sign('h:user-ben', ben.identity, await e2ee.nextChatHead(v2, ['h:user-ana'])),
+      ],
+    },
+    {
+      name: 'owner changes',
+      chain: [await sign('h:user-ana', ana.identity, { ...v1, owners: ['h:user-ben'] })],
+    },
+    { name: 'gap', chain: [chain[0], chain[2]] },
+    { name: 'v1 by a member', chain: [await sign('h:user-ben', ben.identity, v1)] },
+    { name: 'bad signature', chain: [{ ...chain[0], sig: chain[1].sig }] },
+  ];
+  return {
+    card,
+    chain,
+    hashes: await Promise.all(chain.map((l) => e2ee.headHash(l.head))),
+    recipients: to.map((k) => k.kid),
+    expectedRecipients: [ana.inboxKid, integration.kid],
+    random: take(),
+    item,
+    negative,
   };
 }

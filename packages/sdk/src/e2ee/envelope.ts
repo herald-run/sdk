@@ -39,9 +39,18 @@ const CTX: Record<string, Record<string, 'string' | 'number' | 'uuid' | 'text'>>
   presence: { principal: 'string' },
   subagent: { principal: 'string', key: 'string' },
   layout: { principal: 'string' },
+  // Cards: state, items and live frames, bound to the card (and item) they belong to; the board.
+  card: { id: 'uuid', kind: 'string' },
+  item: { card: 'uuid', id: 'uuid', kind: 'string' },
+  live: { card: 'uuid', rev: 'number' },
+  board: { principal: 'string' },
+  // Team chats: workspace only, bound to the card's signed head (see `chat-head.ts`).
+  chatcard: {},
+  chatitem: {},
+  chatlive: {},
 };
 /** Fields a `ws_` (team workspace) account's contexts add; forbidden elsewhere. */
-const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
+const WORKSPACE: Record<string, Record<string, 'string' | 'number' | 'uuid'>> = {
   message: { team: 'string' },
   log: { team: 'string' },
   result: { team: 'string' },
@@ -52,6 +61,21 @@ const WORKSPACE: Record<string, Record<string, 'string' | 'number'>> = {
   teamkey: { team: 'string', kv: 'number', member: 'string' },
   wskey: { n: 'number', member: 'string' },
   chat: { member: 'string', policy: 'number' },
+  // Cards bind the team; the author is the signer, checked against the record's principal.
+  card: { team: 'string' },
+  item: { team: 'string' },
+  live: { team: 'string' },
+  // `board` adds nothing: it is the member's own, bound by `principal`.
+  chatcard: { id: 'uuid', head: 'string', team: 'string', policy: 'number' },
+  chatitem: {
+    card: 'uuid',
+    id: 'uuid',
+    kind: 'string',
+    head: 'string',
+    team: 'string',
+    policy: 'number',
+  },
+  chatlive: { card: 'uuid', rev: 'number', head: 'string', team: 'string' },
 };
 /** Team workspace ids start with `ws_`; personal account ids never do. */
 export const isWorkspace = (account: unknown) =>
@@ -60,9 +84,28 @@ const KEY_INFO = utf8('herald/e2ee/v1 key');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Largest payload JSON, in UTF-8 bytes, whose ciphertext fits the envelope schema. */
 export const MAX_PAYLOAD_BYTES = 134_984;
-/** Recipient caps: chat rooms address every member device; everything else stays at 16. */
+/**
+ * Recipient caps: chat rooms, card items and live frames reach every member; the rest 16. Team
+ * chats seal to each member and observer: 64 members plus observers.
+ */
 export const MAX_RECIPIENTS = 16;
 export const MAX_CHAT_RECIPIENTS = 64;
+export const MAX_TEAM_CHAT_RECIPIENTS = 128;
+const WIDE = ['chat', 'item', 'live'];
+/** Context types of team chat cards, their items and live frames. */
+export const TEAM_CHAT_CTX = ['chatcard', 'chatitem', 'chatlive'];
+/** The most recipients an envelope of context type `t` takes. */
+export const recipientCap = (t: string) =>
+  TEAM_CHAT_CTX.includes(t)
+    ? MAX_TEAM_CHAT_RECIPIENTS
+    : WIDE.includes(t)
+      ? MAX_CHAT_RECIPIENTS
+      : MAX_RECIPIENTS;
+/** Wraps a server adds to a served chat item per member: one per history sharer. */
+export const MAX_SHARED_WRAPS = 3;
+/** The most recipients a reader accepts: the seal cap, plus shared-history wraps on chat items. */
+export const openCap = (t: string) =>
+  recipientCap(t) + (t === 'chat' || t === 'chatitem' ? MAX_SHARED_WRAPS : 0);
 export function checkCtx(ctx: Ctx, expect?: Expect) {
   if (!ctx || typeof ctx !== 'object' || !Object.hasOwn(CTX, ctx.t)) fail('Unknown context type.');
   const ws = isWorkspace(ctx.account);
@@ -161,7 +204,7 @@ export async function seal(input: {
 }): Promise<SealedEnvelope> {
   const { signer, to } = input;
   const { ctx } = input;
-  const cap = ctx?.t === 'chat' ? MAX_CHAT_RECIPIENTS : MAX_RECIPIENTS;
+  const cap = recipientCap(ctx?.t);
   if (!to.length || to.length > cap) fail(`Seal to 1 to ${cap} recipients.`);
   checkCtx(ctx);
   const payload = withVersion(input.payload);
@@ -195,6 +238,7 @@ export async function open<T extends Payload = Payload>(
   const signPub = options.signers(env.from) ?? fail('Untrusted signer.');
   await verifySig(env, head, signPub);
   checkCtx(env.ctx, options.expect);
+  if (env.to.length > openCap(env.ctx.t)) fail('Too many recipients.');
   // Shared history can carry one wrap per sharer for the same key: try each until one decrypts.
   const mine = env.to.filter((e) => options.recipients.some((r) => r.kid === e.kid));
   for (const [i, entry] of mine.entries())

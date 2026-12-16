@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
 import type { SealedEnvelope } from '../schema/e2ee';
 import { sealedEnvelopeSchema } from '../schema/e2ee';
+import { cardEnvelopeSchema, itemEnvelopeSchema } from '../schema/cards';
 import { b64u, E2eeError } from './bytes';
 import {
   accountStatement,
   certify,
+  checkCtx,
   createKeyring,
   envelopeDigest,
   grant,
@@ -147,6 +149,37 @@ it('validates contexts and payloads when sealing', async () => {
   const big = { body: '\u4e2d'.repeat(50_000) };
   await expect(seal({ payload: big, ctx: cases[0].ctx, signer, to: [inbox] })).rejects.toThrow(
     'Content is too large to encrypt',
+  );
+});
+it('pins card, item, live and board contexts in personal and team accounts', async () => {
+  const [ws, team] = ['ws_1', 'tm_1'];
+  const good: Ctx[] = [
+    { t: 'card', account, id: message, kind: 'message' },
+    { t: 'item', account, card: message, id: other, kind: 'answer' },
+    { t: 'live', account, card: message, rev: 0 },
+    { t: 'board', account, principal: 'h:' + account },
+    { t: 'card', account: ws, id: message, kind: 'message', team },
+    { t: 'item', account: ws, card: message, id: other, kind: 'answer', team },
+    { t: 'live', account: ws, card: message, rev: 0, team },
+    { t: 'board', account: ws, principal: 'h:u1' },
+  ];
+  for (const ctx of good) expect(() => checkCtx(ctx)).not.toThrow();
+  const item = { t: 'item', account: ws, card: message, id: other, kind: 'answer', team };
+  const bad: [Ctx, string][] = [
+    [{ ...item, member: 'u1' }, 'Unexpected ctx.member'],
+    [{ ...item, team: undefined as unknown as string }, 'Invalid ctx.team'],
+    [{ t: 'card', account, id: message, kind: 'message', team }, 'Unexpected ctx.team'],
+    [{ t: 'board', account: ws, principal: 'h:u1', team }, 'Unexpected ctx.team'],
+    [{ t: 'live', account, card: message }, 'Invalid ctx.rev'],
+  ];
+  for (const [ctx, error] of bad) expect(() => checkCtx(ctx), error).toThrow(error);
+  // Items reach up to 64 recipients and card state 16; the wire schemas take team chats' 128.
+  const many = Array(17).fill(inbox);
+  const sealedItem = await seal({ payload, ctx: good[1], signer: integration, to: many });
+  expect(itemEnvelopeSchema.safeParse(sealedItem).success).toBe(true);
+  expect(cardEnvelopeSchema.safeParse(sealedItem).success).toBe(true);
+  await expect(seal({ payload, ctx: good[0], signer: integration, to: many })).rejects.toThrow(
+    'Seal to 1 to 16 recipients',
   );
 });
 it('grants another key access without re-signing', async () => {

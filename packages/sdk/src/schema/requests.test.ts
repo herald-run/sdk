@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import example from '../../fixtures/questions.json';
 import {
-  destinationSchema,
   fieldAnswers,
   fieldsSchema,
   isOption,
-  messageInputSchema,
+  requestDraft,
   matchesAction,
   optionSchema,
   questionAnswers,
   questionFields,
   questionsSchema,
-  responseSchema,
   reviewImageTypes,
   validateAnswers,
   type Answers,
@@ -23,10 +21,17 @@ const attachment = {
   name: 'preview.png',
   type: 'image/png',
   size: 10,
+  key: 'k'.repeat(43),
 };
 const image = { type: 'image', attachmentId: attachment.id, alt: 'Deployment preview' };
-const valid = (input: Record<string, unknown>) =>
-  messageInputSchema.safeParse({ title: 'Review', ...input }).success;
+const draft = (input: Record<string, unknown>) => requestDraft({ title: 'Review', ...input });
+const valid = (input: Record<string, unknown>) => {
+  try {
+    return !!draft(input);
+  } catch {
+    return false;
+  }
+};
 describe('request action contracts', () => {
   it('accepts simple actions, eight choices, custom labels and legacy approvals', () => {
     expect(valid({ actions: [action] })).toBe(true);
@@ -34,10 +39,7 @@ describe('request action contracts', () => {
       valid({ actions: Array.from({ length: 8 }, (_, i) => ({ ...action, id: 'choice_' + i })) }),
     ).toBe(true);
     expect(
-      messageInputSchema.parse({
-        title: 'Review',
-        actions: [{ ...action, label: '<b>Resume</b>' }],
-      }).actions?.[0].label,
+      draft({ actions: [{ ...action, label: '<b>Resume</b>' }] }).state.actions?.[0].label,
     ).toBe('<b>Resume</b>');
     expect(
       valid({
@@ -62,7 +64,6 @@ describe('request action contracts', () => {
       [{ ...action, command: '/bin/sh' }],
     ])
       expect(valid({ actions })).toBe(false);
-    expect(responseSchema.safeParse({ values: {}, actionId: '../resume' }).success).toBe(false);
   });
   it('validates every prescribed answer and prohibits file or secret actions', () => {
     const fields = [
@@ -100,9 +101,7 @@ describe('request action contracts', () => {
 describe('structured review contracts', () => {
   it('retains literal table cells and bounds row widths, counts and content', () => {
     const table = { type: 'table', columns: ['Change'], rows: [['<script>alert(1)</script>']] };
-    expect(messageInputSchema.parse({ title: 'Review', blocks: [table] }).blocks?.[0]).toEqual(
-      table,
-    );
+    expect(draft({ media: [table] }).state.media?.[0]).toEqual(table);
     for (const block of [
       { ...table, columns: [] },
       { ...table, columns: Array(13).fill('Header') },
@@ -112,29 +111,29 @@ describe('structured review contracts', () => {
       { ...table, rows: Array(26).fill(['a'.repeat(2000)]) },
       { ...table, html: '<iframe src="https://external.test"></iframe>' },
     ])
-      expect(valid({ blocks: [block] })).toBe(false);
-    expect(valid({ blocks: Array(11).fill(table) })).toBe(false);
-    expect(valid({ blocks: [{ type: 'html', text: '<script>run()</script>' }] })).toBe(false);
-    expect(valid({ blocks: [{ type: 'json', text: '{invalid' }] })).toBe(false);
+      expect(valid({ media: [block] })).toBe(false);
+    expect(valid({ media: Array(11).fill(table) })).toBe(false);
+    expect(valid({ media: [{ type: 'html', text: '<script>run()</script>' }] })).toBe(false);
+    expect(valid({ media: [{ type: 'json', text: '{invalid' }] })).toBe(false);
   });
   it('requires an attached safe raster file and rejects SVG or external image sources', () => {
     for (const type of reviewImageTypes)
-      expect(valid({ attachments: [{ ...attachment, type }], blocks: [image] })).toBe(true);
-    expect(valid({ blocks: [image] })).toBe(false);
+      expect(valid({ files: [{ ...attachment, type }], media: [image] })).toBe(true);
+    expect(valid({ media: [image] })).toBe(false);
     for (const type of [
       'image/svg+xml',
       'text/html',
       'application/octet-stream',
       'image/png; charset=utf-8',
     ])
-      expect(valid({ attachments: [{ ...attachment, type }], blocks: [image] })).toBe(false);
+      expect(valid({ files: [{ ...attachment, type }], media: [image] })).toBe(false);
     for (const block of [
       { ...image, attachmentId: 'https://external.test/image.png' },
       { ...image, attachmentId: '00000000-0000-4000-8000-000000000002' },
       { ...image, src: 'https://external.test/image.png' },
       { ...image, alt: 'a'.repeat(501) },
     ])
-      expect(valid({ attachments: [attachment], blocks: [block] })).toBe(false);
+      expect(valid({ files: [attachment], media: [block] })).toBe(false);
   });
 });
 describe('questions and Other answers', () => {
@@ -186,12 +185,10 @@ describe('questions and Other answers', () => {
       expect(optionSchema.safeParse({ ...option, ...extra }).success).toBe(false);
   });
   it('accepts questions as message input instead of fields or schema', () => {
-    const parsed = messageInputSchema.parse({ title: 'Q', questions: example.questions });
-    expect(parsed.kind !== 'secret' && parsed.fields).toEqual(fields);
+    expect(draft({ questions: example.questions }).state.fields).toEqual(fields);
     for (const extra of [
       { fields: [{ id: 'a', label: 'A', type: 'text' }] },
       { schema: { type: 'object', properties: {} } },
-      { kind: 'secret' },
     ])
       expect(valid({ questions: example.questions, ...extra })).toBe(false);
     const values = { q1: 'Postgres', q2: ['Lint'], q3: 'Any' };
@@ -206,18 +203,13 @@ describe('PDF annotations', () => {
   const text = { ...note, anchor: 'text' as const, quote: 'Open', boxes: [box, box] };
   const image = { ...note, anchor: 'image' as const, boxes: [box] };
   const fields = fieldsSchema.parse([field]);
-  it('keeps annotations fields out of destination types', () => {
-    const types = [{ id: 'review', label: 'Review', fields: [field] }];
-    expect(destinationSchema.safeParse({ key: 'pdf', types }).success).toBe(false);
-  });
   it('needs an annotations field to name an attached PDF', () => {
-    expect(valid({ kind: 'form', attachments: [pdf], fields: [field] })).toBe(true);
-    expect(valid({ kind: 'form', fields: [field] })).toBe(false);
-    expect(valid({ kind: 'form', attachments: [attachment], fields: [field] })).toBe(false);
+    expect(valid({ files: [pdf], fields: [field] })).toBe(true);
+    expect(valid({ fields: [field] })).toBe(false);
+    expect(valid({ files: [attachment], fields: [field] })).toBe(false);
     expect(
       valid({
-        kind: 'form',
-        attachments: [pdf],
+        files: [pdf],
         fields: [{ ...field, attachmentId: '00000000-0000-4000-8000-000000000002' }],
       }),
     ).toBe(false);
@@ -277,7 +269,7 @@ describe('PDF annotations', () => {
     expect(Object.keys(validateAnswers(text, { t: [note] as never }))).toEqual(['t']);
   });
   it('lets an action answer a form whose annotations are optional', () => {
-    const base = { kind: 'form', attachments: [pdf], actions: [action] };
+    const base = { files: [pdf], actions: [action] };
     expect(valid({ ...base, fields: [field] })).toBe(true);
     expect(valid({ ...base, fields: [{ ...field, required: true }] })).toBe(false);
   });

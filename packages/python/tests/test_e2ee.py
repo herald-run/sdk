@@ -127,29 +127,7 @@ class KeyTests(unittest.TestCase):
 MSG_ID = "6f1c1a4e-58d3-4f9c-9a38-7f0d1c2b3a4d"
 
 
-class ChatTests(unittest.TestCase):
-    def test_room_id(self):
-        chat = V["chat"]
-        self.assertEqual(e2ee.room_id(list(reversed(chat["members"])), chat["nonce"]), chat["room"])
-        self.assertEqual(e2ee.pair_key(chat["members"]), chat["pairKey"])
-
-    def test_reproduces_and_opens_chat_envelopes(self):
-        for case in V["chat"]["envelopes"]:
-            with draws(case["random"]):
-                env = e2ee.seal(payload=case["payload"], ctx=case["ctx"], signer=S.signer_keys[case["signer"]], to=[S.recipients[n] for n in case["to"]])
-            self.assertEqual(env, case["envelope"])
-            got = e2ee.open(case["envelope"], recipients=[S.openers["inbox"]], signers=S.signers(ALL), expect=case["ctx"])
-            self.assertEqual(got, {"v": 1, **case["payload"]})
-
-    def test_chat_cap_and_empty_sub(self):
-        ctx = dict(V["chat"]["envelopes"][0]["ctx"])
-        target = S.recipients["inbox"]
-        with self.assertRaises(E2eeError):
-            e2ee.seal(payload={}, ctx=ctx, signer=S.signer_keys["integration"], to=[target] * 65)
-        self.assertEqual(len(e2ee.seal(payload={}, ctx=ctx, signer=S.signer_keys["integration"], to=[target] * 64)["to"]), 64)
-        with self.assertRaises(E2eeError):
-            e2ee.seal(payload={}, ctx={**ctx, "room": ""}, signer=S.signer_keys["integration"], to=[target])
-
+class ContextTests(unittest.TestCase):
     def test_agent_contexts_seal_and_open_like_the_typescript_ones(self):
         target, signer = S.recipients["inbox"], S.signer_keys["integration"]
         for ctx in [
@@ -168,7 +146,7 @@ class ChatTests(unittest.TestCase):
             e2ee.seal(payload={}, ctx={"t": "subagent", "account": ACCOUNT, "principal": "a:bot"}, signer=signer, to=[target])
 
     def test_labelled_certificate_verifies(self):
-        cert = V["chat"]["certificate"]
+        cert = V["labelled"]
         self.assertEqual(cert["certificate"]["name"], "Build agent")
         self.assertEqual(e2ee.verify_certificate(cert, S.info.identity, ACCOUNT)["sign"], cert["certificate"]["sign"])
 
@@ -401,10 +379,14 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         integration = next(s for s in V["keySets"] if s["name"] == "integration")
+        self.integration = integration
         self.token, self.kid = e2ee.format_token("hdr_ws-test", integration["seed"], W["fingerprint"]), integration["kid"]
         self.directory = {"account": None, "certificates": [{**c["certificate"], "integrationId": c["name"]} for c in W["certificates"]], "workspace": {"chain": W["chain"], "roster": W["roster"]}}
-        sent = next(s for s in json.loads((Path(__file__).parents[2] / "sdk/fixtures/contracts.json").read_text())["e2ee"]["steps"] if s["name"] == "send")["response"]["body"]
-        self.record = {**sent, "id": W["envelopes"][0]["ctx"]["id"], "team": "team-ops", "senderId": "integration", "sealed": W["envelopes"][0]["envelope"]}
+
+    @staticmethod
+    def stored(body, **extra):
+        """What a server stores for a `POST /cards` body."""
+        return {"id": body["id"], "kind": body["kind"], "owner": "a:integration", "team": body.get("team"), "state": body["sealed"], "members": ["a:integration"], "notify": True, "stateRev": 1, "itemsSeq": 0, "lastSeq": 0, "alert": 0, "read": 0, "archived": False, "muted": False, "rev": 1, "createdAt": "2030-01-01T00:00:00.000Z", "lastAt": "2030-01-01T00:00:00.000Z", **({"status": body["status"]} if body.get("status") else {}), **extra}
 
     def client(self, routes, directory=None, **kwargs):
         import httpx
@@ -419,6 +401,9 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
             return out if isinstance(out, httpx.Response) else httpx.Response(200, json=out)
         return Herald(api_key=self.token, url="https://herald.test", transport=httpx.MockTransport(serve), **kwargs), seen
 
+    def echo(self, request):
+        return self.stored(json.loads(request.content))
+
     async def test_seals_to_the_team_and_reseals_once_when_stale(self):
         import httpx
         from herald import __version__
@@ -426,13 +411,12 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
 
         def routes(request):
             posts.append(json.loads(request.content))
-            return httpx.Response(409, json={"error": "Stale.", "code": "E2EE_STALE_KEY"}) if len(posts) == 1 else self.record
+            return httpx.Response(409, json={"error": "Stale.", "code": "E2EE_STALE_KEY"}) if len(posts) == 1 else self.echo(request)
         herald, seen = self.client(routes, workspace=W["workspace"], on_pin=pins.append)
         await herald.send(title="Restart?")
         body = posts[1]
         self.assertEqual((body["team"], body["sealed"]["ctx"]["team"]), ("team-ops", "team-ops"))
         self.assertEqual([t["kid"] for t in body["sealed"]["to"]], [W["teams"]["ops"][1], self.kid])
-        self.assertNotEqual(posts[0]["id"], posts[1]["id"])
         self.assertEqual([r.url.path for r in seen].count("/api/v1/keys"), 2)
         self.assertEqual((seen[1].headers["X-Herald-Client"], seen[1].headers["Herald-Workspace"]), ("sdk/" + __version__, W["workspace"]))
         self.assertEqual(pins, [W["pin"]])
@@ -440,24 +424,46 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(E2eeError, "may not address team all"):
             await herald.send(title="x", team="all")
 
-    async def test_answered_by_only_when_verified(self):
-        response = {"values": {}, "secretFields": [], "createdAt": self.record["createdAt"], "sealed": W["envelopes"][1]["envelope"], "by": "user-ben"}
-        answered = {**self.record, "status": "answered", "kind": "form", "answeredBy": "user-ben", "response": response}
-        forged = next(c for c in W["negative"] if c["name"] == "member outside the team")["envelope"]
-        for record, by in ((answered, "user-ana"), ({**answered, "response": {**response, "sealed": forged}}, None), ({**answered, "team": "team-all"}, None)):
-            herald, _ = self.client(lambda request, r=record: r)
-            got = await herald.get(record["id"])
-            self.assertEqual((got.answered_by, got.response.by, got.unverified), (by, by, None if by else True))
+    async def test_opens_answers_only_from_members_of_the_card_team(self):
+        from types import SimpleNamespace
+        ws = e2ee.verify_workspace({"chain": W["chain"], "roster": W["roster"]}, W["fingerprint"])
+        record = {}
+
+        def routes(request):
+            if request.method == "POST":
+                record.update(self.echo(request))
+            return record
+        herald, _ = self.client(routes)
+        card = await herald.ask_card(title="Restart?", actions=["Yes", "No"])
+
+        def answer(user, team="team-ops"):
+            keys = e2ee.keyring_keys(W["keyrings"][user])
+            item_id = "00000000-0000-4000-8000-0000000000a" + ("1" if user == "ana" else "2")
+            ctx = {"t": "item", "account": W["workspace"], "team": team, "card": card.id, "id": item_id, "kind": "answer"}
+            signer = SimpleNamespace(kid=ws.members["user-" + user]["kid"], sign_priv=keys.identity.sign_priv)
+            payload = {"type": "submit", "action": "yes", "value": {}, "request": card.state["round"]}
+            sealed = e2ee.seal(payload=payload, ctx=ctx, signer=signer, to=[{"kid": self.kid, "box": self.integration["boxPub"]}])
+            return {"card": card.id, "seq": 1, "id": item_id, "kind": "answer", "sender": "h:user-" + user, "at": "2030-01-01T00:00:00.000Z", "sealed": sealed}
+        items = [answer("ana"), answer("ben"), answer("ana", "team-all")]
+        herald, _ = self.client(lambda request: {"items": items} if request.url.path.endswith("/items") else record)
+        ana, ben, moved = await (await herald.get_card(card.id)).items()
+        self.assertEqual(ana["payload"]["action"], "yes")
+        # Ben is not in the ops team; an envelope for another team does not match the card.
+        self.assertEqual((ben.get("unverified"), moved.get("unverified")), (True, True))
+        # A record moved to another team no longer matches its envelope.
+        moved_card = {**record, "team": "team-all"}
+        herald, _ = self.client(lambda request: moved_card)
+        self.assertTrue((await herald.get_card(card.id)).view.get("unverified"))
 
     async def test_fails_closed_on_rollback_and_missing_workspace(self):
         for pin, directory in (({**W["pin"], "epoch": 3}, None), (W["pin"], {**self.directory, "workspace": None})):
-            herald, _ = self.client(lambda request: self.record, directory, pin=pin)
+            herald, _ = self.client(self.echo, directory, pin=pin)
             with self.assertRaises(E2eeError):
                 await herald.send(title="x")
 
     async def test_record_team_only_from_a_verified_envelope_or_own_send(self):
         from herald.keyed import KeyedSession
-        integration = next(s for s in V["keySets"] if s["name"] == "integration")
+        integration = self.integration
 
         async def directory():
             return self.directory
@@ -465,32 +471,38 @@ class WorkspaceClientTests(unittest.IsolatedAsyncioTestCase):
         def keyed():
             return KeyedSession(integration["seed"], W["fingerprint"], directory)
         k = keyed()
-        body = await k.seal_message({"title": "x"}, "key-1")
-        self.assertEqual(await k.team_of(body["id"]), "team-ops")
-        for bad in ({**self.record, "team": "team-all"}, {**self.record, "sealed": W["envelopes"][1]["envelope"]}):
+        card_id = "00000000-0000-4000-8000-0000000000b1"
+        own = await k.seal_card({"id": card_id, "kind": "message", "draft": True}, {"title": "x"})
+        self.assertEqual(await k.team_of(card_id), "team-ops")
+        record = self.stored({"id": card_id, "kind": "message", "team": own["team"], "sealed": own["sealed"]})
+        self.assertEqual((await keyed().open_card(record))["state"]["title"], "x")
+        # A team this connection is not certified for, or a wrong owner, records nothing.
+        for bad in ({**record, "team": "team-all"}, {**record, "owner": "h:user-ana"}):
             s = keyed()
-            self.assertTrue((await s.open_record(bad))["unverified"])
+            self.assertTrue((await s.open_card(bad))["unverified"])
             with self.assertRaisesRegex(E2eeError, "The record has no team"):
                 await s.team_of(bad["id"])
+        # Secret receivers must be members of the card's verified team.
         claim, sig = W["receiver"]["claim"], W["receiver"]["sig"]
         receiver = {"claimId": claim["claimId"], "publicKey": claim["publicKey"], "sig": sig, "member": claim["member"]}
+        other = await k.seal_card({"id": claim["message"], "kind": "message", "draft": True}, {"title": "x"})
+        sealed_card = {**record, "id": claim["message"], "state": other["sealed"]}
 
-        async def record():
-            return self.record
-        r = keyed()
-        self.assertEqual(await r.check_receiver(claim["message"], receiver, record), receiver)
+        async def fetch():
+            return sealed_card
+        self.assertEqual(await keyed().check_receiver(claim["message"], receiver, fetch), receiver)
         with self.assertRaisesRegex(E2eeError, "Not a member of the team"):
-            await r.check_receiver(claim["message"], {**receiver, "member": "user-ben"}, record)
+            await keyed().check_receiver(claim["message"], {**receiver, "member": "user-ben"}, fetch)
 
     async def test_reads_herald_pin_and_fails_closed(self):
         from unittest import mock
         with mock.patch.dict("os.environ", {"HERALD_PIN": json.dumps({**W["pin"], "epoch": 3})}):
-            herald, _ = self.client(lambda request: self.record)
+            herald, _ = self.client(self.echo)
             with self.assertRaisesRegex(E2eeError, "Stale roster epoch"):
                 await herald.send(title="x")
         with mock.patch.dict("os.environ", {"HERALD_PIN": '{"workspace": "ws_x"}'}):
             with self.assertRaisesRegex(E2eeError, "Malformed workspace pin"):
-                self.client(lambda request: self.record)
+                self.client(self.echo)
 
 
 class WorkspaceAnchorTests(unittest.TestCase):

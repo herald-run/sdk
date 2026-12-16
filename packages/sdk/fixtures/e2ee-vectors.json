@@ -2621,107 +2621,269 @@
       "sig": "aHLbqYgPeCKB-XILpFHjlbrprN6ev0cbxP4MdQeNzeCrUPeyBhpdvR7p3f5PA8XRkMAyyDt3hcK6J5oRs3tEDw"
     }
   },
+  "labelled": {
+    "certificate": {
+      "v": 1,
+      "account": "acct-vectors",
+      "kid": "zvBQxct5ooE560WWTP5tBA",
+      "sign": "HBpFs0EGLhEMU_6bqHi_5bIevIErkGoPaeQLHUMo62s",
+      "box": "xqxzOfUq74UMWaLUMFQ8Q_QZgUzmsMxbz9o1z5X0Jio",
+      "created": "2026-01-01T00:00:00.000Z",
+      "connection": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+      "name": "Build agent"
+    },
+    "sig": "qXVZk6JQjenbbbfrFovoEAdV-ezBKG65UA6GguRAAoXzycddrisDjS0Pk82bndKZlDjC8lpS1YBOh0t9hOgSCg"
+  },
   "chat": {
-    "members": ["h:user-owner", "a:agent-one"],
-    "nonce": "dGVzdC1vbmx5LW5vbmNlLTE",
-    "room": "LvuVuRSCmFcSTZRRQT4eLVfJWZLq5A1zyt3j2RE_7cM",
-    "pairKey": "a:agent-one|h:user-owner",
-    "envelopes": [
+    "card": {
+      "id": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+      "owner": "h:user-ana",
+      "team": "team-ops"
+    },
+    "chain": [
       {
-        "name": "chat",
-        "ctx": {
-          "t": "chat",
-          "account": "acct-vectors",
-          "room": "LvuVuRSCmFcSTZRRQT4eLVfJWZLq5A1zyt3j2RE_7cM",
-          "id": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
-          "audience": "all",
-          "sub": "",
-          "head": "LvuVuRSCmFcSTZRRQT4eLVfJWZLq5A1zyt3j2RE_7cM"
+        "head": {
+          "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+          "version": 1,
+          "prev": "",
+          "owners": ["h:user-ana"],
+          "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+          "team": "team-ops"
         },
-        "signer": "integration",
-        "to": ["integration", "inbox"],
-        "payload": {
-          "text": "Deploy finished."
+        "by": "h:user-ana",
+        "from": "cavz5fbqGZ7D48qsT2EmAA",
+        "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+      },
+      {
+        "head": {
+          "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+          "version": 2,
+          "prev": "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+          "owners": ["h:user-ana"],
+          "members": ["h:user-ana", "h:user-ben", "a:integration"],
+          "team": "team-ops"
         },
-        "random": [
-          "tFh6IHsaK8Vc-RVJmb16Z7hidtemTfvyj14bAbRR1lQ",
-          "874wt-tGcvmziCWz",
-          "thsT9VhczLFCuH4R55pd_aErx2bSd6AymT8q7m9jv-c",
-          "o-IoG1sIVbtp7y-2E76sr0rSM6vqTzyYV0oKAsmp8to"
-        ],
-        "envelope": {
-          "v": 1,
-          "ctx": {
-            "t": "chat",
-            "account": "acct-vectors",
-            "room": "LvuVuRSCmFcSTZRRQT4eLVfJWZLq5A1zyt3j2RE_7cM",
-            "id": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
-            "audience": "all",
-            "sub": "",
-            "head": "LvuVuRSCmFcSTZRRQT4eLVfJWZLq5A1zyt3j2RE_7cM"
-          },
-          "from": "zvBQxct5ooE560WWTP5tBA",
-          "to": [
-            {
-              "kid": "zvBQxct5ooE560WWTP5tBA",
-              "enc": "tg9FX5dLEcSKvIBBal3ac_5imsdsg8xwQI1TUFpTPwc",
-              "key": "6aEs8vhw0Tlj89Tms8h7-ZtX4mWgwFzuV7nl8F-eaBoaIP20ruDCbMOIjPFCnM2T"
-            },
-            {
-              "kid": "jB8ewtaFv1sVOQSpn2Oaeg",
-              "enc": "0sL5brX52JDWqdcUeAvHfJml1CT9H4l5jXKFFfBB4Hc",
-              "key": "c_dn0acqjz4_hKGDkNyOumVDm-4QTEFuptnnwziXKBUYeymFa2GyMa-aygNB5Mos"
-            }
-          ],
-          "iv": "874wt-tGcvmziCWz",
-          "ct": "xUJnxlh0bYhCT_BlGlxiJ3aQsY2cmg5W8Yk73kYFBFVWfXLEnBVyo9XRYNzcEFcl7g",
-          "sig": "4KTmIhO-jtsTfX2tJlXGipw81Rh3KzFWV7eVjVCvDnRE6pQIlH1i6usfPW_eDwlVZWud0-hoqG1Xqz1EYiQ9Dw"
-        }
+        "by": "h:user-ana",
+        "from": "cavz5fbqGZ7D48qsT2EmAA",
+        "sig": "GBc7WxzGZewlRkrrTfl5VHGhxMkxImg9W7nVLilgM8oLv26OJqLsKyzfirUY8OdtUP6WlNd2UOXNsjaFpRsdCw"
+      },
+      {
+        "head": {
+          "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+          "version": 3,
+          "prev": "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+          "owners": ["h:user-ana"],
+          "members": ["h:user-ana", "a:integration"],
+          "team": "team-ops"
+        },
+        "by": "h:user-ben",
+        "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+        "sig": "NbbCxsHWVUIxEuJMvd05QZAzuoMCOY5Y1o9gwyFy-hfVOhagKmvf--vChi6eje1n93iPKolOcxvZbZH-fkpcAA"
       }
     ],
-    "certificate": {
-      "certificate": {
-        "v": 1,
-        "account": "acct-vectors",
-        "kid": "zvBQxct5ooE560WWTP5tBA",
-        "sign": "HBpFs0EGLhEMU_6bqHi_5bIevIErkGoPaeQLHUMo62s",
-        "box": "xqxzOfUq74UMWaLUMFQ8Q_QZgUzmsMxbz9o1z5X0Jio",
-        "created": "2026-01-01T00:00:00.000Z",
-        "connection": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
-        "name": "Build agent"
+    "hashes": [
+      "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+      "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+      "7ymzNDIxx-hP7Ks5hISRJ7GCG0nW4_oMXhc7ogk7U50"
+    ],
+    "recipients": ["eaGsweu9W39LT2lzbwWnCA", "zvBQxct5ooE560WWTP5tBA"],
+    "expectedRecipients": ["eaGsweu9W39LT2lzbwWnCA", "zvBQxct5ooE560WWTP5tBA"],
+    "random": [
+      "tFh6IHsaK8Vc-RVJmb16Z7hidtemTfvyj14bAbRR1lQ",
+      "874wt-tGcvmziCWz",
+      "thsT9VhczLFCuH4R55pd_aErx2bSd6AymT8q7m9jv-c",
+      "o-IoG1sIVbtp7y-2E76sr0rSM6vqTzyYV0oKAsmp8to"
+    ],
+    "item": {
+      "v": 1,
+      "ctx": {
+        "t": "chatitem",
+        "account": "ws_vectors",
+        "card": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+        "id": "5d1c2b3a-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+        "kind": "message",
+        "head": "7ymzNDIxx-hP7Ks5hISRJ7GCG0nW4_oMXhc7ogk7U50",
+        "team": "team-ops",
+        "policy": 0
       },
-      "sig": "qXVZk6JQjenbbbfrFovoEAdV-ezBKG65UA6GguRAAoXzycddrisDjS0Pk82bndKZlDjC8lpS1YBOh0t9hOgSCg"
-    },
-    "group": {
-      "creator": "h:user-owner",
-      "room": "CvUXNUSt_DGyjvLgJaJd4NZGFr9QPmjwlo1PMlAPwy4",
-      "chain": [
+      "from": "cavz5fbqGZ7D48qsT2EmAA",
+      "to": [
         {
-          "head": {
-            "room": "CvUXNUSt_DGyjvLgJaJd4NZGFr9QPmjwlo1PMlAPwy4",
-            "version": 1,
-            "prev": "",
-            "owners": ["h:user-owner"],
-            "members": ["h:user-owner", "a:agent-one"]
-          },
-          "by": "h:user-owner",
-          "from": "B6kwnCOiRfHcwTyVM48W2Q",
-          "sig": "KgqfDJ7_dk6n-FVyYbfqa-s0WRR1mSM421cblKC0fH9ek4SmwteXrOLDX6TORHdai6MDe4Y4KyfDXXolagEYDA"
+          "kid": "eaGsweu9W39LT2lzbwWnCA",
+          "enc": "tg9FX5dLEcSKvIBBal3ac_5imsdsg8xwQI1TUFpTPwc",
+          "key": "8ox5S8jyTCH3UawKayirbU4HxJQ7VfS6vD2MAJ2ROdclC_0DS-vx3sfMKmZ7zA8e"
         },
         {
-          "head": {
-            "room": "CvUXNUSt_DGyjvLgJaJd4NZGFr9QPmjwlo1PMlAPwy4",
-            "version": 2,
-            "prev": "wOGBLdXxL7Y2TvzyCkGqnrE4OgOuGEERBscnW7ACY2A",
-            "owners": ["h:user-owner"],
-            "members": ["h:user-owner", "a:agent-one", "a:agent-two"]
-          },
-          "by": "h:user-owner",
-          "from": "B6kwnCOiRfHcwTyVM48W2Q",
-          "sig": "zjsAESM02TycQdNeYMu_sJaK5-jlfDuhIzuLQ3ThdRxQ3y9lO24c4Aik3qSPXoaCEznxJ7BgNTcRx-cFVsoEBA"
+          "kid": "zvBQxct5ooE560WWTP5tBA",
+          "enc": "0sL5brX52JDWqdcUeAvHfJml1CT9H4l5jXKFFfBB4Hc",
+          "key": "G7j7bsJuAuRK4JYcjMr67JRyU0yTr89Hnmsg6cNGfe8YJVaX0RTXs8njwra6fUXx"
         }
       ],
-      "tip": "MP-wyYSTVI3jq0hqKoDUe_7FVrEoxHKYeQVilAxER14"
-    }
+      "iv": "874wt-tGcvmziCWz",
+      "ct": "xUJnxlh0bYhCT_BlGlxiC3aMsY3Hx7ODS3DLp6z-78aamDiqUtM",
+      "sig": "19aVUtfXypSBHAvUzcq2vBj9ZkvvUM-pLjstyQHY7k3W1Sq7di813Or2vAx0oMTWpkuPc8C2SaEzpPlT7mL3AA"
+    },
+    "negative": [
+      {
+        "name": "non-owner adds",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 2,
+              "prev": "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "PcCYa5mG6N0-ddOpAvGEjec8f6jHj5b1-v0hQTDLdykVWGlzSsFErCVccx9ERpuJN3a4jO-dPMN3adRkGf0GDg"
+          }
+        ]
+      },
+      {
+        "name": "member removes another",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 2,
+              "prev": "u_3dlkFb9wKjVomiTplQ7DxlXga-luM-12hIaP1pQnE",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "GBc7WxzGZewlRkrrTfl5VHGhxMkxImg9W7nVLilgM8oLv26OJqLsKyzfirUY8OdtUP6WlNd2UOXNsjaFpRsdCw"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 3,
+              "prev": "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "zkIloBCzd6HPrnzAWpV3DRruCUbMJ-An6klZRyBEtzQexnmWxQe3jxptPyX9oMRemARM0KyGZmiAY6AaNyscBQ"
+          }
+        ]
+      },
+      {
+        "name": "owner changes",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ben"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "1WVdxrFFLNTvH8wcm2JW6CYkplNYHMvcN3MD0xveXOtfVLV7RwfFhmUwhQoPjXJt1sfULyBNWobFSiQRSTxfAg"
+          }
+        ]
+      },
+      {
+        "name": "gap",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "tMXl-B4SNqlxXQEYZiRW6vND3MCnzkCpzXHiLZx0VmdRmv0Wb3nK3W541AW9BDspzHgBtNwxq_odOkU56CfKCA"
+          },
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 3,
+              "prev": "nzDSHmlsBMK3-gPvYb7meOYvwJ3pzmE3FmFA6-IhTmY",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "a:integration"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "NbbCxsHWVUIxEuJMvd05QZAzuoMCOY5Y1o9gwyFy-hfVOhagKmvf--vChi6eje1n93iPKolOcxvZbZH-fkpcAA"
+          }
+        ]
+      },
+      {
+        "name": "v1 by a member",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ben",
+            "from": "nP0dHm_c1M_ggjN8sNb-QQ",
+            "sig": "79vAZn5Ug6zTLDqShnFvBeGiy8Nm4CFPsC2TSfC73NPoyvZNjbYoNYBAaMr-Mex8Q3p5XzrzJoxy0VRExknFCA"
+          }
+        ]
+      },
+      {
+        "name": "bad signature",
+        "chain": [
+          {
+            "head": {
+              "room": "0b7f8e2a-4c1d-4e5f-9a6b-3c2d1e0f9a8b",
+              "version": 1,
+              "prev": "",
+              "owners": ["h:user-ana"],
+              "members": ["h:user-ana", "h:user-ben", "a:integration", "a:destination"],
+              "team": "team-ops"
+            },
+            "by": "h:user-ana",
+            "from": "cavz5fbqGZ7D48qsT2EmAA",
+            "sig": "GBc7WxzGZewlRkrrTfl5VHGhxMkxImg9W7nVLilgM8oLv26OJqLsKyzfirUY8OdtUP6WlNd2UOXNsjaFpRsdCw"
+          }
+        ]
+      }
+    ]
   }
 }

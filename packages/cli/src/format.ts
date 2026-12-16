@@ -1,4 +1,13 @@
-import type { Account, Destination, Message, TokenInfo, WorkspaceInfo } from '@herald-run/sdk';
+import type {
+  Account,
+  AgentInfo,
+  Answer,
+  ChatMessage,
+  ItemView,
+  CardView,
+  TokenInfo,
+  WorkspaceInfo,
+} from '@herald-run/sdk';
 // Human-readable output; `--json` prints the API records instead.
 // Choice lists read as "A, B", including an Other answer; PDF comments one per line.
 const percent = (n: number) => `${Math.round(n * 100)}%`;
@@ -48,58 +57,71 @@ const pairs = (rows: [string, unknown][]) => {
   return shown.map(([k, v]) => `${k.padEnd(width)}  ${text(v)}`).join('\n');
 };
 const day = (iso?: string | null) => iso?.slice(0, 10);
-export const messageLine = (m: Message) =>
-  [m.id, m.status, m.direction === 'outbound' ? 'task' : m.kind || 'message', m.title].join('  ');
+const title = (v: CardView) => v.state?.title ?? (v.locked ? '(locked)' : '(unreadable)');
+export const cardLine = (v: CardView) => [v.id, v.status ?? '-', v.kind, title(v)].join('  ');
 /** Answer values; stored fields show their path, uncollected secrets never a value. */
-export function answer(m: Message, stored: Record<string, string> = {}) {
-  const response = m.response;
-  if (!response) return '';
-  const values = { ...response.values } as Record<string, unknown>;
-  for (const f of m.fields || [])
-    if (
-      f.type === 'annotations' &&
-      Array.isArray(values[f.id]) &&
-      !(values[f.id] as unknown[]).length
-    )
-      values[f.id] = 'none';
-  for (const id of response.secretFields || []) values[id] = 'not collected';
+export function answer(
+  a: Pick<Answer, 'action' | 'values' | 'item'>,
+  stored: Record<string, string> = {},
+) {
+  const values = { ...a.values } as Record<string, unknown>;
+  const event = a.item.payload as { secrets?: string[] } | undefined;
+  for (const id of event?.secrets || []) values[id] = 'not collected';
   for (const [id, path] of Object.entries(stored)) values[id] = `stored ${path}`;
-  return pairs([['action', response.actionId], ...Object.entries(values)]);
+  for (const [id, v] of Object.entries(values))
+    if (Array.isArray(v) && !v.length) values[id] = 'none';
+  return pairs([['action', a.action], ...Object.entries(values)]);
 }
-export function messageDetail(m: Message) {
-  const logs = m.execution?.logs?.map((l) => l.text).join('') || '';
+export function cardDetail(v: CardView) {
+  const s = v.state;
   return [
     pairs([
-      ['id', m.id],
-      ['title', m.title],
-      ['status', m.status],
-      ['kind', m.direction === 'outbound' ? 'task' : m.kind],
-      ['from', m.sender],
-      ['created', m.createdAt],
-      ['expires', m.expiresAt],
-      ['reply to', m.replyTo],
-      ['thread', m.threadId],
-      ['team', m.team],
-      ['assignee', m.assignee],
-      ['answered by', m.answeredBy],
-      ['attachments', m.attachments?.map((a) => `${a.name} (${a.id})`).join(', ')],
-      ['error', m.result?.error || m.execution?.error],
+      ['id', v.id],
+      ['title', s?.title],
+      ['kind', v.kind],
+      ['status', v.status],
+      ['owner', v.owner],
+      ['size', s?.size && `${s.size.w}x${s.size.h}`],
+      ['deadline', v.deadline],
+      ['created', v.createdAt],
+      ['team', v.team],
+      ['tags', s?.tags?.join(', ')],
+      ['files', s?.files?.map((a) => `${a.name} (${a.id})`).join(', ')],
     ]),
-    m.body,
-    answer(m),
-    logs && 'logs:\n' + logs.trimEnd(),
+    s?.body,
+    s?.data && Object.keys(s.data).length ? JSON.stringify(s.data, null, 2) : undefined,
   ]
     .filter(Boolean)
     .join('\n\n');
 }
-export const destinationLine = (d: Destination) =>
-  [d.id, d.key || '-', d.transport?.kind || 'pull', d.name].join('  ');
+export const itemLine = (i: ItemView) => {
+  const p = i.payload as Record<string, unknown> | undefined;
+  const text = i.locked || i.unverified ? '(unreadable)' : shortText(p);
+  return [i.seq, i.kind, i.sender, text].join('  ');
+};
+const shortText = (p?: Record<string, unknown>) => {
+  if (!p) return '';
+  const text = p.text ?? p.value ?? p.action ?? p.lines ?? p.row ?? p.emoji ?? '';
+  return flat(typeof text === 'string' ? text : JSON.stringify(text));
+};
+export const chatLine = (m: ChatMessage) =>
+  [
+    `#${m.seq}`,
+    m.id,
+    m.as?.name ?? m.sender,
+    flat(m.text) + (m.edited ? ' (edited)' : ''),
+    ...Object.entries(m.reactions).map(([e, who]) => `${e}${who.length}`),
+    m.pinned ? 'pinned' : '',
+  ]
+    .filter(Boolean)
+    .join('  ');
+export const agentLine = (a: AgentInfo) =>
+  [a.key, a.status ?? '-', a.name, a.task ?? ''].filter((x) => x !== '').join('  ');
 const person = (p: { name?: string; email: string }) =>
   p.name ? `${p.name} <${p.email}>` : p.email;
 const usage = (a: Account): [string, unknown][] => [
   ['plan', a.unmetered ? `${a.plan} (unmetered)` : a.plan],
   ['used', a.used],
-  ['reserved', a.reserved],
   ['credits', a.credits],
   ['storage', a.storage],
   ['devices', a.devices],

@@ -57,19 +57,10 @@ def plain(value, top=True):
     return value
 
 
-async def logs_of(logs):
-    return {"logs": await logs}
-
-
 CALLS = {
-    "register": lambda h, a: h.register(**a.body),
-    "destinations": lambda h, a: h.destinations(),
-    "update-destination": lambda h, a: h.update_destination(a.id, **a.body),
-    "get-missing": lambda h, a: h.get(a.id),
-    "rotate-secret": lambda h, a: h.rotate_destination_secret(a.id),
+    "get-missing": lambda h, a: h.get_card(a.id),
     "account": lambda h, a: h.account(),
     "keys": lambda h, a: h.keys(),
-    "delete-destination": lambda h, a: h.delete_destination(a.id),
     "integrations": lambda h, a: h.integrations(),
 }
 
@@ -127,7 +118,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
 
 
 def like(expected, actual):
-    """`<string>` in a sealed step's result matches any string."""
+    """`<string>` in a sealed step's result or payload matches any string."""
     if expected == "<string>":
         return isinstance(actual, str)
     if isinstance(expected, dict):
@@ -147,29 +138,42 @@ async def bytes_of(download):
     return (await download).data.decode()
 
 
+STATE = {}
 SEALED = {
     "keys": lambda h, s, i: h.keys(),
     "upload": lambda h, s, i: h.upload("notes.txt", b"hello", "text/plain"),
-    "send": lambda h, s, i: h.send(idempotency_key=s["request"]["headers"]["Idempotency-Key"], **s["input"]),
-    "get": lambda h, s, i: h.get(i),
-    "thread": lambda h, s, i: h.thread(i),
-    "get-tampered": lambda h, s, i: h.get(i),
-    "get-locked": lambda h, s, i: h.get(i),
-    "get-replayed": lambda h, s, i: h.get(i),
-    "get-unsealed-answer": lambda h, s, i: h.get(i),
-    "get-unsealed-from-keyed": lambda h, s, i: h.get(i),
-    "send-secret-form": lambda h, s, i: h.send(idempotency_key=s["request"]["headers"]["Idempotency-Key"], **s["input"]),
+    "send": lambda h, s, i: send(h, s),
+    "ask": lambda h, s, i: view(h.ask_card(**s["input"])),
+    "get": lambda h, s, i: get(h, i),
+    "items": lambda h, s, i: STATE["request"].items(),
+    "get-tampered": lambda h, s, i: view(h.get_card(i)),
+    "get-locked": lambda h, s, i: view(h.get_card(i)),
+    "get-replayed": lambda h, s, i: view(h.get_card(i)),
+    "get-unsealed": lambda h, s, i: view(h.get_card(i)),
+    "send-secret-form": lambda h, s, i: view(h.ask_card(**s["input"])),
     "collect-secrets": lambda h, s, i: h.reveal_secrets(i),
-    "claim-task": lambda h, s, i: h.claim_task(i, runner_id=s["request"]["body"]["runnerId"], heartbeat=s["request"]["body"]["heartbeat"]),
-    "claim-unsealed-task": lambda h, s, i: h.claim_task(i, runner_id=s["request"]["body"]["runnerId"], heartbeat=s["request"]["body"]["heartbeat"]),
-    "task-logs": lambda h, s, i: h.update_task(i, idempotency_key=s["request"]["headers"]["Idempotency-Key"], **s["input"]),
-    "read-task-logs": lambda h, s, i: logs_of(h.task_logs(i)),
-    "complete-task": lambda h, s, i: h.update_task(i, **s["input"]),
+    "append-log": lambda h, s, i: STATE["note"].append(**s["input"]),
+    "set-state": lambda h, s, i: STATE["note"].set(s["input"]),
+    "live": lambda h, s, i: STATE["note"].live(s["input"]),
     "download": lambda h, s, i: bytes_of(h.download(s["input"])),
-    "offer-secret": lambda h, s, i: h.send(idempotency_key=s["request"]["headers"]["Idempotency-Key"], **s["input"]),
+    "offer-secret": lambda h, s, i: view(h.send(**s["input"])),
     "secret-receiver": lambda h, s, i: h.secret_receiver(i),
     "secret-receiver-forged": lambda h, s, i: h.secret_receiver(i),
 }
+
+
+async def view(card):
+    return (await card).view
+
+
+async def send(h, step):
+    STATE["note"] = await h.send(**step["input"])
+    return STATE["note"].view
+
+
+async def get(h, card_id):
+    STATE["request"] = await h.get_card(card_id)
+    return STATE["request"].view
 
 
 class SealedContractTests(unittest.IsolatedAsyncioTestCase):
@@ -205,7 +209,8 @@ class SealedContractTests(unittest.IsolatedAsyncioTestCase):
                         result = None
                     else:
                         result = plain(await call)
-                        self.assertTrue(like(step["result"], result), (result, step["result"]))
+                        if "result" in step:
+                            self.assertTrue(like(step["result"], result), (result, step["result"]))
                     sent = seen.pop(0)
                     self.assertEqual((sent["method"], sent["path"]), (request["method"], request["path"]))
                     for header, value in request.get("headers", {}).items():
@@ -215,10 +220,10 @@ class SealedContractTests(unittest.IsolatedAsyncioTestCase):
                     for dotted, payload in step.get("sealed", {}).items():
                         mine, theirs = at(body, dotted), at(want, dotted)
                         opened = e2ee.open(mine, recipients=[owner.inbox[0]], signers=lambda kid: cert["sign"] if kid == cert["kid"] else None, expect={"t": theirs["ctx"]["t"], "account": scenario["keyring"]["account"]})
-                        self.assertEqual(opened, payload)
+                        self.assertTrue(like(payload, opened), (opened, payload))
                         self.assertEqual({**mine["ctx"], "id": 0}, {**theirs["ctx"], "id": 0})
-                        # A sealed message's record ID is random per send and bound into its context.
-                        if mine["ctx"]["t"] == "message":
+                        # A new card's or item's ID is random and bound into its context.
+                        if "id" in mine["ctx"] and "id" in body:
                             self.assertEqual(body["id"], mine["ctx"]["id"])
                             body["id"] = want["id"]
                         self.assertEqual([r["kid"] for r in mine["to"]], [r["kid"] for r in theirs["to"]])

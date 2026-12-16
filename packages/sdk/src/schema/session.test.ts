@@ -1,23 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultAnswers,
-  destinationSchema,
+  requestTypeSchema,
+  cardStateSchemaFor,
   requestTypeFields,
-  sessionInputSchema,
   sessionRequest,
-  sessionValues,
-  taskPayload,
   validateRequestValues,
 } from './index';
 import example from '../../fixtures/session-destination.json';
 
 describe('registered session requests', () => {
-  const type = destinationSchema.parse(example).types[0];
+  const type = requestTypeSchema.parse(example.types[0]);
+  const launcher = (t: unknown) =>
+    cardStateSchemaFor('agent').safeParse({ title: 'Runner', data: { types: [t] } }).success;
   it('supports prompt-only registrations and validates prompts on the same contract', () => {
-    const simple = destinationSchema.parse({
-      name: 'Any harness',
-      types: [{ id: 'new', label: 'New Session', kind: 'session' }],
-    }).types[0];
+    const simple = requestTypeSchema.parse({ id: 'new', label: 'New Session', kind: 'session' });
     expect(requestTypeFields(simple).map((field) => field.id)).toEqual(['prompt']);
     expect(validateRequestValues(simple, { prompt: '   ' })).toHaveProperty('prompt');
     expect(
@@ -56,20 +53,21 @@ describe('registered session requests', () => {
   });
   it('rejects conflicting registrations, invalid defaults and out-of-bounds attachments', () => {
     const wrap = (session: unknown, fields: unknown[] = []) => ({
-      name: 'Runner',
-      types: [{ id: 'new', label: 'New', kind: 'session', session, fields }],
+      id: 'new',
+      label: 'New',
+      kind: 'session',
+      session,
+      fields,
     });
+    expect(launcher(wrap({}))).toBe(true);
+    expect(launcher(wrap({}, [{ id: 'prompt', label: 'Override', type: 'text' }]))).toBe(false);
     expect(
-      destinationSchema.safeParse(wrap({}, [{ id: 'prompt', label: 'Override', type: 'text' }]))
-        .success,
-    ).toBe(false);
-    expect(
-      destinationSchema.safeParse(
+      launcher(
         wrap({ model: { label: 'Model', default: 'x', options: [{ value: 'y', label: 'Y' }] } }),
-      ).success,
+      ),
     ).toBe(false);
     expect(
-      destinationSchema.safeParse(
+      launcher(
         wrap({
           commands: [
             {
@@ -79,7 +77,7 @@ describe('registered session requests', () => {
             },
           ],
         }),
-      ).success,
+      ),
     ).toBe(false);
     expect(
       validateRequestValues(type, {
@@ -90,31 +88,5 @@ describe('registered session requests', () => {
     expect(
       validateRequestValues(type, { prompt: 'Hello', attachments: ['file:///private/token'] }),
     ).toHaveProperty('attachments');
-  });
-  it('round-trips form values through the typed outbox payload', () => {
-    const file = crypto.randomUUID();
-    const values = {
-      prompt: 'Review',
-      attachments: [file],
-      mode_permission: 'ask',
-      model: 'fast',
-      command: 'review',
-      argument_base: 'main',
-      workspace: 'repo-a',
-    };
-    const payload = taskPayload(type, values);
-    expect(payload).toEqual({
-      values: { workspace: 'repo-a' },
-      session: {
-        prompt: 'Review',
-        modes: { permission: 'ask' },
-        model: 'fast',
-        command: { id: 'review', arguments: { base: 'main' } },
-        attachments: [file],
-      },
-    });
-    const session = sessionInputSchema.parse(payload.session);
-    expect({ ...payload.values, ...sessionValues(session) }).toEqual(values);
-    expect(taskPayload({ ...type, kind: undefined }, values)).toEqual({ values });
   });
 });

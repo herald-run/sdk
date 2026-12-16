@@ -1,4 +1,4 @@
-"""Sends a file as a report: reserve, upload, then attach it to a message."""
+"""Sends a file as a report: upload it, then attach it to a message card."""
 import sys
 from pathlib import Path
 
@@ -9,5 +9,5 @@ if len(sys.argv) != 2:
 path = Path(sys.argv[1])
 with SyncHerald() as herald:
     file = herald.upload(path.name, path.read_bytes(), "application/pdf")
-    message = herald.send(title="Nightly report", body="The report is attached.", attachments=[file])
-print(message.id)
+    card = herald.send(title="Nightly report", body="The report is attached.", files=[file.wire()])
+print(card.id)

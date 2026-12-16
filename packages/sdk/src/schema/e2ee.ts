@@ -80,69 +80,6 @@ export const grantSchema = z
   .extend(recipientSchema.shape)
   .strict();
 export type Grant = z.infer<typeof grantSchema>;
-/**
- * `POST /messages` from a keyed integration: content sealed, routing metadata in the clear. `id`
- * is the new record's UUID, chosen by the sender and bound into the envelope. `kind: 'secret'`
- * seals a secret offer's title and body; it never asks and carries no attachments.
- */
-export const sealedMessageInputSchema = z
-  .object({
-    id: z.string().uuid(),
-    kind: z.enum(['message', 'secret']).default('message'),
-    sealed: sealedEnvelopeSchema,
-    digest: b64u(43).min(43),
-    asks: z.boolean(),
-    attachments: z
-      .array(z.object({ id: z.string().uuid() }).strict())
-      .max(10)
-      .default([]),
-    taskId: z.string().uuid().optional(),
-    replyTo: z.string().uuid().optional(),
-    /** Keyed digest of the sender's `threadKey` (`threadDigest`); groups messages into a thread. */
-    threadKey: key32.optional(),
-    /** Team workspaces: the team id, bound as `ctx.team`. */
-    team: z.string().min(1).max(200).optional(),
-    expiresAt: iso.optional(),
-    expiresIn: z.number().positive().max(86400).optional(),
-  })
-  .strict()
-  .refine((m) => !(m.expiresAt && m.expiresIn), 'Use expiresAt or expiresIn, not both.')
-  .refine(
-    (m) => m.kind !== 'secret' || (!m.asks && !m.attachments.length),
-    'A sealed secret offer cannot ask or carry attachments.',
-  );
-export type SealedMessageInput = z.infer<typeof sealedMessageInputSchema>;
-/**
- * `POST /messages/:id/response` to a sealed request. Secrets go to the asker only, once;
- * `secretFiles` are the uploads whose keys only those secrets carry.
- */
-export const sealedResponseSchema = z
-  .object({
-    sealed: sealedEnvelopeSchema,
-    secrets: z.record(z.string().max(64), sealedEnvelopeSchema).default({}),
-    files: z.array(z.string().uuid()).max(30).default([]),
-    secretFiles: z.array(z.string().uuid()).max(30).default([]),
-  })
-  .strict();
-/**
- * `POST /messages/:id/decline`: an optional note, sealed like a response
- * as `ctx.t = "decline"`.
- */
-export const sealedDeclineSchema = z.object({ sealed: sealedEnvelopeSchema.optional() }).strict();
-/** `POST /outbox` to a keyed destination. `id` is the task's UUID, bound into the envelope. */
-export const sealedOutboxSchema = z
-  .object({
-    id: z.string().uuid(),
-    destinationId: z.string().uuid(),
-    typeId: z.string().min(1).max(64),
-    sealed: sealedEnvelopeSchema,
-    files: z.array(z.string().uuid()).max(30).default([]),
-    grants: z.array(grantSchema).max(500).default([]),
-    replyTo: z.string().uuid().optional(),
-    team: z.string().min(1).max(200).optional(),
-    expiresIn: z.number().positive().max(86400).optional(),
-  })
-  .strict();
 /** Device approval: the locked device commits, the approver challenges, the device reveals. */
 export const pendingDeviceInputSchema = z
   .object({ label: z.string().trim().min(1).max(80), commit: key32 })

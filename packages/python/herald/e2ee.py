@@ -276,6 +276,15 @@ _CTX = {
     "presence": {"principal": str},
     "subagent": {"principal": str, "key": str},
     "layout": {"principal": str},
+    "decline": {"message": str, "request": str},
+    "card": {"id": "uuid", "kind": str},
+    "item": {"card": "uuid", "id": "uuid", "kind": str},
+    "live": {"card": "uuid", "rev": int},
+    "board": {"principal": str},
+    # Team chats: workspace only, bound to the card's signed head (see `verify_chat_card`).
+    "chatcard": {},
+    "chatitem": {},
+    "chatlive": {},
 }
 # Fields a `ws_` (team workspace) account's contexts add; forbidden elsewhere.
 _WORKSPACE = {
@@ -288,17 +297,14 @@ _WORKSPACE = {
     "teamkey": {"team": str, "kv": int, "member": str},
     "wskey": {"n": int, "member": str},
     "chat": {"member": str},
+    "decline": {"team": str, "member": str},
+    "card": {"team": str},
+    "item": {"team": str},
+    "live": {"team": str},
+    "chatcard": {"id": "uuid", "head": str, "team": str, "policy": int},
+    "chatitem": {"card": "uuid", "id": "uuid", "kind": str, "head": str, "team": str, "policy": int},
+    "chatlive": {"card": "uuid", "rev": int, "head": str, "team": str},
 }
-
-
-def pair_key(principals: list) -> str:
-    """Unique key of a two-person room."""
-    return "|".join(sorted(principals))
-
-
-def room_id(principals: list, nonce: str) -> str:
-    """A chat room id commits to its members and a nonce."""
-    return b64u_encode(H("room", canon({"members": sorted(principals), "nonce": nonce})))
 
 
 def is_workspace(account) -> bool:
@@ -308,6 +314,24 @@ _KEY_INFO = b"herald/e2ee/v1 key"
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # Largest payload JSON, in UTF-8 bytes, whose ciphertext fits the envelope schema.
 MAX_PAYLOAD_BYTES = 134984
+# Recipient caps: chat rooms, card items and live frames reach every member; the rest 16. Team
+# chats seal to each member and observer: 64 members plus observers.
+MAX_RECIPIENTS = 16
+MAX_CHAT_RECIPIENTS = 64
+MAX_TEAM_CHAT_RECIPIENTS = 128
+TEAM_CHAT_CTX = ("chatcard", "chatitem", "chatlive")
+# Wraps a server adds to a served chat item per member: one per history sharer.
+MAX_SHARED_WRAPS = 3
+
+
+def recipient_cap(t):
+    """The most recipients an envelope of context type `t` takes."""
+    return MAX_TEAM_CHAT_RECIPIENTS if t in TEAM_CHAT_CTX else MAX_CHAT_RECIPIENTS if t in ("chat", "item", "live") else MAX_RECIPIENTS
+
+
+def open_cap(t):
+    """The most recipients a reader accepts: the seal cap, plus shared-history wraps on chat items."""
+    return recipient_cap(t) + (MAX_SHARED_WRAPS if t in ("chat", "chatitem") else 0)
 
 
 def _check_ctx(ctx, expect=None):
@@ -401,7 +425,7 @@ def _wrap_key(head, cek, to):
 
 def seal(*, payload: dict, ctx: dict, signer, to: list) -> dict:
     """Encrypts and signs `payload` from `signer` (`.kid`, `.sign_priv`) to `{kid, box}` recipients. `message` and `task` contexts carry the record's `id`."""
-    cap = 64 if isinstance(ctx, dict) and ctx.get("t") == "chat" else 16
+    cap = recipient_cap(ctx.get("t") if isinstance(ctx, dict) else None)
     if not 1 <= len(to) <= cap:
         _fail(f"Seal to 1 to {cap} recipients.")
     _check_ctx(ctx)
@@ -426,7 +450,17 @@ def open(env: dict, *, recipients: list, signers: Callable[[str], Optional[str]]
         _fail("Untrusted signer.")
     _verify_sig(env, head, sign_pub)
     _check_ctx(env["ctx"], expect)
-    return _decrypt_payload(env, head, _unwrap_key(env, head, recipients))
+    if len(env["to"]) > open_cap(env["ctx"]["t"]):
+        _fail("Too many recipients.")
+    # Shared history can carry one wrap per sharer for the same key: try each until one decrypts.
+    mine = [e for e in env["to"] if any(r.kid == e.get("kid") for r in recipients)]
+    for i, entry in enumerate(mine):
+        try:
+            return _decrypt_payload(env, head, _unwrap_key({**env, "to": [entry]}, head, recipients))
+        except E2eeError:
+            if i == len(mine) - 1:
+                raise
+    return _fail("No recipient entry for these keys.")
 
 
 def open_key(env: dict, recipients: list) -> bytes:
@@ -876,10 +910,10 @@ def parse_workspace_pin(value) -> dict:
         except ValueError:
             value = None
     p = value if isinstance(value, dict) else {}
-    ok = _text(p.get("workspace")) and p["workspace"].startswith("ws_") and _int(p.get("n")) and _int(p.get("epoch")) and p["epoch"] >= 1 and _digest_text(p.get("link")) and _digest_text(p.get("roster"))
+    ok = _text(p.get("workspace")) and p["workspace"].startswith("ws_") and _int(p.get("n")) and _int(p.get("epoch")) and p["epoch"] >= 1 and _digest_text(p.get("link")) and _digest_text(p.get("roster")) and ("policy" not in p or _int(p["policy"]))
     if not ok:
         _fail("Malformed workspace pin.")
-    return {k: p[k] for k in ("workspace", "n", "link", "epoch", "roster")}
+    return {k: p[k] for k in ("workspace", "n", "link", "epoch", "roster", "policy") if k in p}
 
 
 def check_newer_pin(pin: dict, new: dict) -> None:
@@ -1158,3 +1192,213 @@ def join_proof(secret: BytesLike, *, workspace: str, fingerprint: str, invite: s
 def verify_join_proof(secret: BytesLike, proof: str, **claim) -> None:
     if not isinstance(proof, str) or not hmac.compare_digest(join_proof(secret, **claim), proof):
         _fail("Bad join proof.")
+
+
+# Team chats: signed heads, recipients and policy
+
+MAX_HEAD_MEMBERS = 64
+MAX_HEAD_LINKS = 100
+# Raised when a link's signer cannot be checked and nothing vouches for it.
+UNVOUCHED = "The chat head signer is not verified."
+
+
+def head_hash(head: dict) -> str:
+    """A chat head's hash; the next head's `prev` and `ctx.head` name it."""
+    return b64u_encode(H("chat-head", canon(dict(head))))
+
+
+def _head_input(account, head):
+    return H("chat-head-sig", canon({"account": account, "head": dict(head)}))
+
+
+def sign_chat_head(*, account: str, principal: str, signer, head: dict) -> dict:
+    """Signs a chat head as `principal` (the owner, or a member leaving); `signer` has `.kid` and `.sign_priv`."""
+    return {"head": head, "by": principal, "from": signer.kid, "sig": b64u_encode(signer.sign_priv.sign(_head_input(account, head)))}
+
+
+def first_chat_head(card: dict, members: list) -> dict:
+    """A new chat's first head: the owner, then the other members. `card` has `id`, `owner` and `team`."""
+    return {"room": card["id"], "version": 1, "prev": "", "owners": [card["owner"]], "members": list(dict.fromkeys([card["owner"], *members])), "team": card["team"]}
+
+
+def next_chat_head(prev: dict, members: list) -> dict:
+    """The head after `prev` with `members`."""
+    return {**prev, "version": prev["version"] + 1, "prev": head_hash(prev), "members": list(dict.fromkeys(members))}
+
+
+class VerifiedChatChain(NamedTuple):
+    tip: str  # the tip's hash, which `ctx.head` names
+    head: dict
+    heads: dict  # every head's hash to its members
+
+
+def _check_head_shape(head, card):
+    members = head["members"]
+    if (
+        head["owners"] != [card["owner"]]
+        or head["team"] != card["team"]
+        or not isinstance(members, list)
+        or not 0 < len(members) <= MAX_HEAD_MEMBERS
+        or len(set(members)) != len(members)
+        or card["owner"] not in members
+        or any(not isinstance(m, str) or not re.match(r"[ha]:", m) for m in members)
+    ):
+        _fail("The chat head is malformed.")
+
+
+def verify_chat_card(keys, card: dict, chain: list, *, pin: Optional[dict] = None, vouched: Optional[Callable[[str, list], bool]] = None) -> VerifiedChatChain:
+    """Verifies a chat card's chain. v1 is the owner's; later the owner signs any member change, or a
+    member signs the previous head minus themselves. A link whose signer left the roster or changed
+    keys cannot be checked, so something at or past the last such link must vouch for it: a later
+    verified link signed by a person, this client's `pin`, or `vouched(hash, by)` (a verified item
+    naming the head from one of `by`). Only people on the head before the first unchecked link vouch,
+    so a link cannot vouch for the forged link that added its signer. Agent links never vouch.
+    `keys` has `account` and `verifier(principal)` -> `{kid, sign}` or None."""
+    if not isinstance(chain, list) or not 0 < len(chain) <= MAX_HEAD_LINKS:
+        _fail("The chat has no valid head chain.")
+    prev, prev_hash, unchecked, trusted, hashes, heads = None, "", 0, [], [], {}
+    try:
+        for i, link in enumerate(chain):
+            head, by = link["head"], link["by"]
+            if head["room"] != card["id"] or head["version"] != i + 1 or head["prev"] != prev_hash:
+                _fail("The chat head chain is broken.")
+            _check_head_shape(head, card)
+            if by != card["owner"] and (prev is None or by not in prev["members"] or head["members"] != [m for m in prev["members"] if m != by]):
+                _fail("Only the owner changes a chat's members; a member only leaves.")
+            who = keys.verifier(by)
+            if who and who["kid"] == link["from"]:
+                if not _verify(who["sign"], link["sig"], _head_input(keys.account, head)):
+                    _fail("Bad chat head signature.")
+                if by.startswith("h:") and by in trusted:
+                    unchecked = 0
+            else:
+                if not unchecked:
+                    trusted = prev["members"] if prev else [card["owner"]]
+                unchecked = i + 1
+            prev, prev_hash = head, head_hash(head)
+            hashes.append(prev_hash)
+            heads[prev_hash] = head["members"]
+    except (KeyError, TypeError, AttributeError):
+        _fail("The chat head is malformed.")
+    if unchecked:
+        pinned = pin and pin["version"] >= unchecked and hashes[pin["version"] - 1] == pin["hash"]
+        if not pinned and not any(vouched and vouched(h, trusted) for h in hashes[unchecked - 1:]):
+            _fail(UNVOUCHED)
+    return VerifiedChatChain(prev_hash, prev, heads)
+
+
+def check_pin(pins: dict, card: str, chain: list, tip: str) -> None:
+    """Rejects a chain older than, or forked from, what this client has already seen; then pins it in `pins` (card ID to `{version, hash}`)."""
+    pin = pins.get(card)
+    if pin:
+        if len(chain) < pin["version"]:
+            _fail("The chat head was rolled back.")
+        if head_hash(chain[pin["version"] - 1]["head"]) != pin["hash"]:
+            _fail("The chat head forked.")
+    pins[card] = {"version": len(chain), "hash": tip}
+
+
+def _policy_input(policy):
+    return H("chat-policy", canon(dict(policy)))
+
+
+def sign_chat_policy(chain: VerifiedWorkspace, identity: WorkspaceIdentity, *, version: int, admin_read: bool) -> dict:
+    """Signs the next chat policy as the chain head; `version` must exceed the current one."""
+    if identity.sign_pub != chain.head["identity"]:
+        _fail("Policies are signed by the head.")
+    policy = {"v": 1, "workspace": chain.workspace, "n": chain.head["n"], "head": chain.head["link"], "version": version, "adminRead": admin_read}
+    return {"policy": policy, "sig": b64u_encode(identity.sign_priv.sign(_policy_input(policy)))}
+
+
+def verify_chat_policy(chain: VerifiedWorkspace, signed: Optional[dict], min_version: int = 0) -> Optional[dict]:
+    """The policy in force: one the current head signed, never older than `min_version`. Anything
+    else, a missing policy included, reads as every setting off (None)."""
+    p = signed.get("policy") if isinstance(signed, dict) else None
+    if (
+        not isinstance(p, dict)
+        or p.get("v") != 1
+        or p.get("workspace") != chain.workspace
+        or p.get("n") != chain.head["n"]
+        or p.get("head") != chain.head["link"]
+        or not _int(p.get("version"))
+        or p["version"] < 1
+        or not isinstance(p.get("adminRead"), bool)
+    ):
+        return None
+    if p["version"] < min_version:
+        _fail("The chat policy was rolled back.")
+    return p if _verify(chain.head["identity"], signed.get("sig"), _policy_input(p)) else None
+
+
+class ChatDirectory:
+    """Verified keys a team chat seals to and checks signatures against."""
+
+    def __init__(self, ws: VerifiedWorkspace, agents: dict, policy: Optional[dict] = None):
+        self.account, self._ws, self._agents, self._policy = ws.workspace, ws, agents, policy
+
+    def _person(self, p):
+        return self._ws.members.get(p[2:]) if p.startswith("h:") else None
+
+    def _agent(self, p):
+        return self._agents.get(p[2:]) if p.startswith("a:") else None
+
+    def verifier(self, p):
+        """The signing key of a person on the roster or a certified agent, as `{kid, sign}`."""
+        m, c = self._person(p), self._agent(p)
+        return {"kid": m["kid"], "sign": m["identity"]} if m else {"kid": c["kid"], "sign": c["sign"]} if c else None
+
+    def recipient(self, p, team):
+        """A member's key if they may be in `team`: people on its roster (inbox), agents certified for it."""
+        m, c = self._person(p), self._agent(p)
+        if m:
+            return {"kid": m["inboxKid"], "box": m["inbox"]} if team in m["teams"] else None
+        return {"kid": c["kid"], "box": c["box"]} if c and team in c["teams"] else None
+
+    def observers(self):
+        """Key holders' inbox keys, only while a verified policy has `adminRead` on."""
+        if not (self._policy or {}).get("adminRead"):
+            return []
+        return [{"kid": m["inboxKid"], "box": m["inbox"]} for m in self._ws.members.values() if "keys" in m["caps"]]
+
+
+def chat_directory(ws: VerifiedWorkspace, agents: dict, policy: Optional[dict] = None) -> ChatDirectory:
+    """A directory from a verified workspace, its verified certificates by connection ID, and the policy in force (`verify_chat_policy` against the floor), if any."""
+    return ChatDirectory(ws, agents, policy)
+
+
+def chat_recipients(directory, head: dict, listed: list) -> list:
+    """Who a team chat seals to: members of the verified head that the server still lists, on the
+    roster in the head's team (agents certified for it), plus observers. Never a team key."""
+    out, kids = [], set()
+    for key in [*(directory.recipient(p, head["team"]) for p in head["members"] if p in listed), *directory.observers()]:
+        if key and key["kid"] not in kids:
+            out.append(key)
+            kids.add(key["kid"])
+    return out
+
+
+def vouches(heads: dict, head: str, sender: str) -> bool:
+    """Whether a verified item vouches for the head it names: only from a person on that head. A head
+    missing from the chain counts, so a caller can see the chain was cut back."""
+    members = heads.get(head)
+    return members is None or (sender.startswith("h:") and sender in members)
+
+
+def share_history(openers: list, to: dict, items: list, *, after: int, until: int, limit: int = 500) -> list:
+    """Shared history: re-wraps items with `seq` in (`after`, `until`] (the sharer's own join, the
+    member's) to the member's verified key `to`, newest first, up to `limit`. Items this key cannot
+    open are skipped. The result is `POST /cards/:id/history`'s `grants`."""
+    if until <= after:
+        _fail("Nothing to share.")
+    picked = sorted((i for i in items if after < i["seq"] <= until), key=lambda i: -i["seq"])[:limit]
+    out = []
+    for item in picked:
+        for entry in [e for e in item["sealed"]["to"] if any(o.kid == e["kid"] for o in openers)]:
+            env = {**item["sealed"], "to": [entry]}
+            try:
+                cek = open_key(env, openers)
+            except E2eeError:
+                continue
+            out.append({"seq": item["seq"], "wrap": grant(env, cek, to)})
+            break
+    return out

@@ -1,7 +1,6 @@
 import asyncio
 import os
 import re
-import uuid
 from urllib.parse import quote, urlencode, urlparse
 
 import httpx
@@ -10,17 +9,19 @@ from websockets.asyncio.client import connect
 
 from ._version import __version__
 from . import e2ee
-from .http import HeraldError, chunks, idle_body, parse_retry_after, raise_error, read_json, retry_delay, retryable
+from .http import HeraldError, chunks, idle_body, parse_retry_after, raise_error, read_json, retry_delay
+from .cards import Card, message_draft, request_draft
+from .chat import Agents, Chat
 from .keyed import KeyedSession
 from .live import LiveSocket
-from .models import Account, ActionAnswer, Attachment, CreatedIntegration, Destination, Envelope, FileDownload, Integration, Lease, Message, Ping, SecretReceiver, TaskClaim, TaskLog, ThreadPage, TokenInfo, Tombstone
+from .models import Account, Attachment, CreatedIntegration, Envelope, FileDownload, Integration, Ping, SecretReceiver, TokenInfo
 
 RETRIES = 2
 UNKEYED = "This token has no end-to-end key. Create a new token in Herald (Settings → Connections) or run herald login."
 # Seconds between HTTP checks while the live socket is down, and while it is up.
 POLL = 30
 LIVE_POLL = 300
-FINAL = ("answered", "expired", "cancelled")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 
 class OriginConnection(connect):
@@ -46,7 +47,7 @@ def wire(value):
 
 
 class Herald:
-    def __init__(self, api_key=None, url=None, *, max_retry_after=60, transport=None, user_agent=None, workspace=None, pin=None, on_pin=None):
+    def __init__(self, api_key=None, url=None, *, max_retry_after=60, transport=None, user_agent=None, workspace=None, pin=None, on_pin=None, agent=None):
         self.url = (url or os.getenv("HERALD_URL", "https://app.herald.run")).rstrip("/")
         origin = urlparse(self.url)
         if origin.scheme != "https" and not (origin.scheme == "http" and origin.hostname in ("localhost", "127.0.0.1")):
@@ -64,7 +65,7 @@ class Herald:
         # `pin`: the newest workspace chain head and roster verified in earlier runs; defaults to `HERALD_PIN` (JSON).
         if pin is None and os.getenv("HERALD_PIN") and "seed" in parsed:
             pin = e2ee.parse_workspace_pin(os.getenv("HERALD_PIN"))
-        self._keyed = KeyedSession(parsed["seed"], parsed["fingerprint"], lambda: self.request("/keys"), pin, on_pin) if "seed" in parsed else None
+        self._keyed = KeyedSession(parsed["seed"], parsed["fingerprint"], lambda: self.request("/keys"), pin, on_pin, lambda: self.request("/chats/policy")) if "seed" in parsed else None
         # Longest server Retry-After, in seconds, that a request waits out before failing.
         self.max_retry_after = max_retry_after
         # `transport` replaces the network, e.g. with `httpx.MockTransport` in tests.
@@ -73,8 +74,11 @@ class Herald:
         self.workspace_id = workspace
         self._headers = {"Authorization": "Bearer " + self.key, "X-Herald-Client": "sdk/" + __version__, **({"Herald-Workspace": workspace} if workspace else {})}
         self.http = httpx.AsyncClient(timeout=15, follow_redirects=False, headers={**self._headers, "User-Agent": self.user_agent}, transport=transport)
-        # One socket shared by every wait() and watch() on this client.
+        # Cards and items this client creates carry `agent` as their `sub`, which people's items wake.
+        self.agent = agent or os.getenv("HERALD_AGENT") or None
+        # One socket shared by every wait and event loop on this client.
         self.live = LiveSocket(self.socket)
+        self._agents = None
 
     async def __aenter__(self):
         return self
@@ -147,67 +151,108 @@ class Herald:
             raise e2ee.E2eeError(UNKEYED)
         return self._keyed
 
-    async def _open(self, record, task=False):
-        return await self._keys.open_record(record, task)
-
-    async def open_task(self, task):
-        """Opens a task record received elsewhere, such as in a webhook delivery; one without sealed input is `unverified`."""
-        return Message.model_validate(await self._open(wire(task), True))
-
-    async def send(self, *, idempotency_key=None, **message):
-        """Validates and seals the content, secret offers included."""
-        idempotency_key = idempotency_key or str(uuid.uuid4())
-        return Message.model_validate(await self._open(await self._sealed(lambda: self._keys.seal_message(wire(message), idempotency_key), lambda body: self.request("/messages", body, idempotency_key=idempotency_key))))
-
-    async def _sealed(self, seal, post):
+    async def _sealed(self, post):
         """Posts a sealed body; a team key rotated meanwhile (409 E2EE_STALE_KEY) reloads keys and reseals once."""
         try:
-            return await post(await seal())
+            return await post()
         except HeraldError as error:
             if error.status != 409 or error.code != "E2EE_STALE_KEY":
                 raise
             await self._keys.state("force")
-            return await post(await seal())
+            return await post()
 
     async def workspace(self):
         """The verified team workspace of this connection, or None for a personal account."""
         return await self._keys.workspace()
 
-    async def get(self, message_id):
-        return Message.model_validate(await self._open(await self.request("/messages/" + path(message_id))))
+    async def send(self, **message):
+        """Sends a `message` card: `title`, and optionally `body`, `files`, `media`, `tags`, `size`, `as_`,
+        `notify`, `team` or `secret` (a secret offer). `as_` may be an agent key registered here."""
+        return await self._create(message_draft(**await self._sender(message)))
 
-    async def messages(self, **query):
-        """One page of the revision feed (`after=`, with `Tombstone`s for `tombstones=1`), or
-        messages matching `status`/`direction`. `search` matches sender names only."""
-        search = urlencode({key: value for key, value in query.items() if value is not None})
-        page = await self.request("/messages" + ("?" + search if search else ""))
-        return [Tombstone.model_validate(m) if m.get("deleted") is True else Message.model_validate(await self._open(m)) for m in page]
+    async def ask_card(self, **request):
+        """Creates a request (a message card that asks) without waiting; `await card.wait()` waits for its answer.
+        Use one of `fields`, `questions`, `schema` or `choices` (with `multiple`), and/or `actions`."""
+        return await self._create(request_draft(**await self._sender(request)))
 
-    async def thread(self, message_id, *, after=0):
-        page = await self.request("/messages/" + path(message_id) + "/thread?after=" + str(after))
-        return ThreadPage.model_validate({**page, "messages": [await self._open(m) for m in page["messages"]]})
+    async def ask(self, title=None, *, timeout=3600, **request):
+        """Asks the person and waits for the answer: `{"action", "values", "item"}`. Text actions answer with
+        their label as `action`. A decline, withdrawal or expiry raises 410, `timeout` seconds 408."""
+        card = await self.ask_card(**({"title": title} if title else {}), **request)
+        answer = await card.wait(timeout=timeout)
+        label = next((a["label"] for a in card.state.get("actions", []) if a["id"] == answer.get("action")), None)
+        if label is not None and label in request.get("actions", []):
+            answer["action"] = label
+        return answer
 
-    async def thread_messages(self, message_id):
-        after = 0
-        while True:
-            page = await self.thread(message_id, after=after)
-            for message in page.messages:
-                yield message
-            if page.next is None:
-                return
-            after = page.next
+    async def _create(self, draft):
+        sub = draft.get("as", {}).get("key")
+        return await self._sealed(lambda: Card.create(self, {**draft, **({"sub": sub} if sub else {})}))
 
-    async def cancel(self, message_id):
-        """Cancels a pending request this integration sent."""
-        self._keys
-        return Message.model_validate(await self._open(await self.request("/messages/" + path(message_id) + "/cancel", {})))
+    async def _sender(self, given):
+        """File keys added, and an agent key in `as` resolved to its name (loading its card if needed)."""
+        given = {("as" if k == "as_" else k): v for k, v in given.items()}
+        if given.get("files"):
+            given["files"] = self._keys.file_keys(given["files"])
+        if isinstance(given.get("as"), str):
+            given["as"] = {"key": given["as"], "name": await self.agents.resolve_name(given["as"])}
+        return given
 
-    async def task_logs(self, message_id, *, after=None):
-        """A task's retained log lines after `after` (a sequence number)."""
-        query = "" if after is None else "?after=" + str(int(after))
-        page = await self.request(f"/messages/{path(message_id)}/logs{query}")
-        logs = await self._keys.open_logs(message_id, page["logs"], lambda: self.request("/messages/" + path(message_id)))
-        return [TaskLog.model_validate(log) for log in logs]
+    async def card(self, key, **init):
+        """Creates or updates this connection's card with `key`; its state is replaced. `init` is the
+        card's `kind` (and optional `sub`, `members`, `deadline`, ...) and its state."""
+        return await self._sealed(lambda: Card.create(self, init, key))
+
+    async def create_card(self, **init):
+        """Creates a card without a key."""
+        return await self._sealed(lambda: Card.create(self, init))
+
+    async def get_card(self, card_id):
+        """Loads a card by ID, opened."""
+        record = await self.request("/cards/" + path(card_id))
+        return Card(self, await self._keys.open_card(record))
+
+    async def cards(self, *, after=None, tombstones=None):
+        """One page of the change feed: cards this connection is a member of, opened (tombstones are `{"id", "deleted"}`)."""
+        search = urlencode({k: v for k, v in {"after": after, "tombstones": tombstones}.items() if v is not None})
+        page = await self.request("/cards" + ("?" + search if search else ""))
+        return [p if "deleted" in p else await self._keys.open_card(p) for p in page]
+
+    async def wakes(self):
+        """Cards with items this connection has not acknowledged."""
+        return await self.request("/wakes")
+
+    async def set_hook(self, url):
+        """Sets (or with None removes) this connection's signed webhook for wakes; the secret is returned once."""
+        return await self.request("/connections/me/hook", {"url": url}, method="PUT")
+
+    def card_id(self, key):
+        """The ID of this connection's card with `key`."""
+        return self._keys.card_key(key)["id"]
+
+    def chat(self, target, **init):
+        """A chat on a card: a card ID, a `Card`, or a key of this connection's (an agent card is
+        `agent:<key>`). With a `title` the keyed card is created as a `chat` card, or updated."""
+        async def open():
+            if isinstance(target, Card):
+                return target
+            if UUID.fullmatch(target):
+                return await self.get_card(target)
+            if init.get("title"):
+                return await self.card(target, **{"data": {}, **init, "kind": "chat"})
+            return await self.get_card(self.card_id(target))
+
+        async def sender(as_):
+            return {"key": as_, "name": await self.agents.resolve_name(as_)} if isinstance(as_, str) else as_
+
+        return Chat(open, sender)
+
+    @property
+    def agents(self):
+        """The agents this connection keeps, each an `agent` card shown to its owner."""
+        if self._agents is None:
+            self._agents = Agents(self)
+        return self._agents
 
     async def download(self, file):
         """An attachment's name and decrypted bytes, from its ID or attachment; the key comes from
@@ -217,7 +262,7 @@ class Herald:
         known = {**self._keys.files.get(file_id, {}), **given}
         key = known.get("key")
         if not key:
-            raise e2ee.E2eeError("Download a file through an attachment of an opened message.")
+            raise e2ee.E2eeError("Download a file through an attachment of an opened record.")
         response = await self._fetch("/api/v1/files/" + path(file_id), stream=True)
         try:
             if response.is_error:
@@ -228,67 +273,32 @@ class Herald:
             await response.aclose()
         return FileDownload(name=known["name"], type=known["type"], data=b"".join(e2ee.open_file(key, data)))
 
-    async def register(self, **destination):
-        """Creates a destination, or updates the one registered with the same `key`."""
-        return Destination.model_validate(await self.request("/destinations", destination))
-
-    async def destinations(self):
-        return [Destination.model_validate(d) for d in await self.request("/destinations")]
-
-    async def update_destination(self, destination_id, **destination):
-        return Destination.model_validate(await self.request("/destinations/" + path(destination_id), destination, method="PUT"))
-
-    async def delete_destination(self, destination_id):
-        """Removes a destination and cancels its queued tasks."""
-        await self.request("/destinations/" + path(destination_id), method="DELETE")
-
-    async def rotate_destination_secret(self, destination_id):
-        """Replaces a webhook destination's signing secret, returned once."""
-        return Destination.model_validate(await self.request(f"/destinations/{path(destination_id)}/secret", {}))
-
-    async def claim_task(self, task_id, *, runner_id, heartbeat=False):
-        """`heartbeat=True` asks for a lease that lapses unless renewed with `heartbeat_task`."""
-        self._keys
-        claim = await self.request(f"/tasks/{path(task_id)}/claim", {"runnerId": runner_id, "heartbeat": heartbeat})
-        return TaskClaim.model_validate({**claim, "task": await self._open(claim["task"], True)})
-
-    async def heartbeat_task(self, task_id, lease):
-        return Lease.model_validate(await self.request(f"/tasks/{path(task_id)}/heartbeat", {"lease": lease}))
-
-    async def update_task(self, task_id, *, lease=None, status=None, error=None, logs=None, idempotency_key=None, retry=True):
-        """Reports logs and/or the outcome, both sealed; log batches retry safely."""
-        update = {"lease": lease, "status": status, "error": error, "logs": logs}
-        record = lambda: self.request("/messages/" + path(task_id))  # noqa: E731
-        seal = lambda: self._keys.seal_update(task_id, wire({key: value for key, value in update.items() if value is not None}), record)  # noqa: E731
-        post = lambda body: self.request(f"/tasks/{path(task_id)}/update", body, idempotency_key=idempotency_key, retry=retry)  # noqa: E731
-        return Message.model_validate(await self._open(await self._sealed(seal, post), True))
-
-    async def collect_secrets(self, message_id):
+    async def collect_secrets(self, card_id):
         """Consumes the encrypted envelopes of an answered request's secret fields."""
-        envelopes = await self.request(f"/messages/{path(message_id)}/secrets", {})
+        envelopes = await self.request(f"/cards/{path(card_id)}/secrets", {})
         # End-to-end envelopes (sealed to a keyed client) stay dicts.
         return {field: envelope if "ct" in envelope else Envelope.model_validate(envelope) for field, envelope in envelopes.items()}
 
-    async def reveal_secrets(self, message_id):
+    async def reveal_secrets(self, card_id):
         """`collect_secrets`, decrypted with this client's key: text for secret fields, attachments for
         secret file fields. `download` those within 15 minutes of the answer; then they are deleted."""
         keys, values = self._keys, {}
-        for field, envelope in (await self.collect_secrets(message_id)).items():
+        for field, envelope in (await self.collect_secrets(card_id)).items():
             if not isinstance(envelope, dict):
                 raise e2ee.E2eeError("This secret is not end-to-end encrypted.")
-            values[field] = await keys.open_secret(message_id, field, envelope, lambda: self.request("/messages/" + path(message_id)))
+            values[field] = await keys.open_secret(card_id, field, envelope, lambda: self.request("/cards/" + path(card_id)))
         return values
 
-    async def secret_receiver(self, message_id):
+    async def secret_receiver(self, card_id):
         """For a `kind="secret"` offer: the receiver's claim and public key once a device claims it.
         Only a key the account identity signed is accepted."""
         keys = self._keys
-        receiver = await self.request(f"/messages/{path(message_id)}/secret-receiver")
-        return SecretReceiver.model_validate(await keys.check_receiver(message_id, receiver, lambda: self.request("/messages/" + path(message_id))))
+        receiver = await self.request(f"/cards/{path(card_id)}/secret-receiver")
+        return SecretReceiver.model_validate(await keys.check_receiver(card_id, receiver, lambda: self.request("/cards/" + path(card_id))))
 
-    async def deliver_secret(self, message_id, *, claim_id, envelope):
+    async def deliver_secret(self, card_id, *, claim_id, envelope):
         """Deposits the value sealed to the claimed receiver's key; repeating the same deposit is safe."""
-        await self.request(f"/messages/{path(message_id)}/secret-delivery", {"claimId": claim_id, "envelope": envelope})
+        await self.request(f"/cards/{path(card_id)}/secret-delivery", {"claimId": claim_id, "envelope": envelope})
 
     async def integrations(self):
         """Human sessions only: the account's connections."""
@@ -313,95 +323,10 @@ class Herald:
         await self.request("/integrations/" + path(integration_id), method="DELETE")
 
     def socket(self):
-        return OriginConnection(self.url.replace("http", "ws", 1) + "/ws", additional_headers=self._headers, user_agent_header=self.user_agent, open_timeout=15)
+        return OriginConnection(self.url.replace("http", "ws", 1) + "/api/v1/stream", additional_headers=self._headers, user_agent_header=self.user_agent, open_timeout=15)
 
     def _poll(self):
         return LIVE_POLL if self.live.connected else POLL
-
-    async def wait(self, message_id, *, wait_timeout=3600):
-        if not 0 < wait_timeout <= 86400:
-            raise ValueError("Wait timeout must be between zero and 24 hours.")
-        event = self.live.subscribe()
-        try:
-            async with asyncio.timeout(wait_timeout):
-                while True:
-                    event.clear()
-                    try:
-                        message = await self.get(message_id)
-                        if message.status in FINAL:
-                            return message
-                    except HeraldError as error:
-                        if not retryable(error):
-                            raise
-                    except httpx.TransportError:
-                        pass
-                    try:
-                        await asyncio.wait_for(event.wait(), self._poll())
-                    except TimeoutError:
-                        pass
-        except TimeoutError as error:
-            raise HeraldError("Wait timed out; resume with the message ID. The request remains available.", 408, message_id) from error
-        finally:
-            self.live.unsubscribe(event)
-
-    async def ask(self, *, title, schema=None, timeout=None, wait_timeout=3600, idempotency_key=None, **message):
-        result, model = await self._answer(title=title, schema=schema, timeout=timeout, wait_timeout=wait_timeout, idempotency_key=idempotency_key, **message)
-        values = result.response.values
-        return model.model_validate(values) if model else values
-
-    async def ask_action(self, *, title, actions, schema=None, timeout=None, wait_timeout=3600, idempotency_key=None, **message):
-        if not actions:
-            raise ValueError("ask_action requires declared actions.")
-        result, model = await self._answer(title=title, actions=actions, schema=schema, timeout=timeout, wait_timeout=wait_timeout, idempotency_key=idempotency_key, **message)
-        action_id = result.response and result.response.action_id
-        if not action_id or not any(action["id"] == action_id for action in actions):
-            raise HeraldError("The response does not identify a declared action.", 502, result.id)
-        values = result.response.values
-        return ActionAnswer(action_id=action_id, values=model.model_validate(values) if model else values)
-
-    async def _answer(self, *, title, schema=None, timeout=None, wait_timeout=3600, idempotency_key=None, **message):
-        model = schema if isinstance(schema, type) and issubclass(schema, BaseModel) else None
-        if schema is not None:
-            message["schema"] = model.model_json_schema() if model else schema
-        if timeout is not None:
-            if not isinstance(timeout, (float, int)) or not 0 < timeout <= 86400:
-                raise ValueError("Timeout must be seconds between zero and 24 hours.")
-            if "expiresAt" in message or "expiresIn" in message:
-                raise ValueError("Use timeout or expiresAt, not both.")
-            message["expiresIn"] = timeout
-        sent = await self.send(title=title, kind="form", idempotency_key=idempotency_key, **message)
-        result = await self.wait(sent.id, wait_timeout=wait_timeout)
-        if result.status != "answered":
-            raise HeraldError("Request " + result.status + ".", 410, sent.id)
-        if result.locked or result.unverified:
-            raise HeraldError("The answer could not be verified.", 502, sent.id)
-        return result, model
-
-    async def watch(self, *, after=0):
-        if not isinstance(after, int) or after < 0:
-            raise ValueError("Use a nonnegative revision.")
-        event = self.live.subscribe()
-        try:
-            while True:
-                event.clear()
-                try:
-                    page = await self.messages(after=after)
-                except (HeraldError, httpx.TransportError) as error:
-                    if isinstance(error, HeraldError) and not retryable(error):
-                        raise
-                    await asyncio.sleep(3)
-                    continue
-                for message in page:
-                    yield message
-                    after = max(after, message.revision or 0)
-                if len(page) == 100:
-                    continue
-                try:
-                    await asyncio.wait_for(event.wait(), self._poll())
-                except TimeoutError:
-                    pass
-        finally:
-            self.live.unsubscribe(event)
 
     async def upload(self, name, data, content_type="application/octet-stream", *, size=None, idle_timeout=60):
         """Encrypts (in memory), reserves and uploads bytes or an async iterable of bytes; aborts

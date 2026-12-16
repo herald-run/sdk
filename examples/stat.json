@@ -1,0 +1,11 @@
+{
+  "kind": "stat",
+  "title": "Nightly build",
+  "size": { "w": 2, "h": 2 },
+  "data": {
+    "label": "Tests",
+    "value": "412 of 980",
+    "meter": 0.42,
+    "compare": "Yesterday 38 min"
+  }
+}

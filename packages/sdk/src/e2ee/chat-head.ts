@@ -4,42 +4,60 @@ import { H } from './hash';
 import { sign, verify } from './keys';
 import type { Signer } from './envelope';
 
-/** One version of a group's membership. Lists principals, never keys; `members` keep join order. */
+/** One version of a team chat card's membership. Lists principals, never keys. */
 export interface ChatHead {
+  /** The card ID. */
   room: string;
   version: number;
   /** Hash of the previous head; empty on the first. */
   prev: string;
+  /** Always `[card.owner]`. */
   owners: string[];
+  /** The owner first on v1; join order after. */
   members: string[];
-  /** Team workspaces: the team the room belongs to; set by the first head, never changed. */
-  team?: string;
+  /** The card's team; never changes. */
+  team: string;
 }
 export interface SignedChatHead {
   head: ChatHead;
-  /** The principal that signed: an owner, a human or an agent. */
+  /** The principal that signed: the owner, or a member leaving. */
   by: string;
   /** The kid of the signing key. */
   from: string;
   sig: string;
 }
-/** A client's memory of the newest head it verified, so the server cannot roll a room back. */
+/** A client's memory of the newest head it verified per card, so a server cannot roll it back. */
 export interface HeadPins {
-  get(room: string): { version: number; hash: string } | undefined;
-  set(room: string, pin: { version: number; hash: string }): void;
+  get(card: string): { version: number; hash: string } | undefined;
+  set(card: string, pin: { version: number; hash: string }): void;
 }
-/** The verified keys head verification needs. */
+/** The verified signing keys head verification needs. */
 export interface HeadKeys {
   account: string;
   verifier(principal: string): { kid: string; sign: string } | undefined;
 }
-const MAX_HEAD_MEMBERS = 64;
+/** The card a chain belongs to. */
+export interface ChatCardRef {
+  id: string;
+  owner: string;
+  team: string;
+}
+export interface VerifiedChatChain {
+  /** The tip's hash, which `ctx.head` names. */
+  tip: string;
+  head: ChatHead;
+  /** Every head's hash to its members. */
+  heads: Map<string, string[]>;
+}
+export const MAX_HEAD_MEMBERS = 64;
+export const MAX_HEAD_LINKS = 100;
+/** Thrown when a link's signer cannot be checked and nothing vouches for it. */
+export const UNVOUCHED = 'The chat head signer is not verified.';
 const fail = (message: string): never => {
   throw new E2eeError(message);
 };
-/** A group room's id commits to its creator and a nonce. */
-export const groupRoomId = async (creator: string, nonce: string) =>
-  b64u.encode(await H('chat-room', canon({ creator, nonce })));
+const human = (p: string) => p.startsWith('h:');
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 export const headHash = async (head: ChatHead) =>
   b64u.encode(await H('chat-head', canon({ ...head })));
 const signingInput = async (account: string, head: ChatHead) =>
@@ -55,129 +73,106 @@ export async function signChatHead(
     sig: await sign(input.signer.signPriv, await signingInput(input.account, head)),
   };
 }
-function checkShape(head: ChatHead) {
-  const { owners, members } = head;
+/** A new chat's first head: the owner, then the other members. */
+export const firstChatHead = (card: ChatCardRef, members: string[]): ChatHead => ({
+  room: card.id,
+  version: 1,
+  prev: '',
+  owners: [card.owner],
+  members: [...new Set([card.owner, ...members])],
+  team: card.team,
+});
+/** The head after `prev` with `members`. */
+export const nextChatHead = async (prev: ChatHead, members: string[]): Promise<ChatHead> => ({
+  ...prev,
+  version: prev.version + 1,
+  prev: await headHash(prev),
+  members: [...new Set(members)],
+});
+function checkShape(head: ChatHead, card: ChatCardRef) {
+  const { members } = head;
   if (
-    !owners.length ||
+    !same(head.owners, [card.owner]) ||
+    head.team !== card.team ||
     !members.length ||
     members.length > MAX_HEAD_MEMBERS ||
-    new Set(owners).size !== owners.length ||
     new Set(members).size !== members.length ||
-    owners.some((o) => !members.includes(o) || !/^[ha]:/.test(o))
+    !members.includes(card.owner) ||
+    members.some((m) => typeof m !== 'string' || !/^[ha]:/.test(m))
   )
-    fail('The group head is malformed.');
-}
-const human = (p: string) => p.startsWith('h:');
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-/**
- * What an agent may sign. First head: every human in it is an owner and the agent is the only agent
- * owner. Later: it was an owner, keeps the humans and human owners as they were, and makes no new
- * agent an owner.
- */
-export function checkAgentHead(prev: ChatHead | undefined, head: ChatHead, by: string) {
-  if (!prev) {
-    if (
-      !head.members.filter(human).every((m) => head.owners.includes(m)) ||
-      head.owners.some((o) => !human(o) && o !== by)
-    )
-      fail('An agent-created group makes its people owners, and no other agent.');
-    return;
-  }
-  if (
-    !prev.owners.includes(by) ||
-    !same(head.members.filter(human), prev.members.filter(human)) ||
-    !same(head.owners.filter(human), prev.owners.filter(human)) ||
-    head.owners.some((o) => !human(o) && !prev.owners.includes(o))
-  )
-    fail('An agent owner can only add or remove agents.');
+    fail('The chat head is malformed.');
 }
 /**
- * Who may sign the head after `prev`: an owner, or once no human owner is left the earliest
- * remaining human. Agents never recover a group.
+ * Verifies a chat card's chain. v1 is the owner's; later the owner signs any member change, or a
+ * member signs the previous head minus themselves. A link whose signer left the roster or changed
+ * keys cannot be checked, so something at or past the last such link must vouch for it: a later
+ * verified link signed by a person, this client's `pin`, or `vouched` (a verified item naming the
+ * head from one of `by`). Only people on the head before the first unchecked link vouch, so a link
+ * cannot vouch for the forged link that added its signer. Agent links never vouch.
  */
-export function maySign(
-  prev: Pick<ChatHead, 'owners' | 'members'>,
-  signer: string,
-  onRoster: (principal: string) => boolean,
-) {
-  if (prev.owners.includes(signer)) return true;
-  if (!human(signer) || prev.owners.some((o) => human(o) && onRoster(o))) return false;
-  // A signer who has since left cannot be placed in today's order; a later link vouches for it.
-  return (
-    !onRoster(signer) || prev.members.find((m) => m.startsWith('h:') && onRoster(m)) === signer
-  );
-}
-/**
- * Verifies a chain from the first head and returns its tip hash. A link whose signer has left the
- * roster or rotated keys cannot be checked directly, so a later verified link signed by a person
- * must commit to it, or `trusted` (a pin or a verified recent message) must vouch for the tip. An
- * agent's link never vouches: its owner could collude with the server.
- *
- * A recovery link (signed by a non-owner once no owner was on the roster) must make its signer an
- * owner and no former owner one. If a former owner is back on the roster, today's roster cannot
- * show the link was allowed when signed, so only this client's own `pin` at or past it, or a later
- * link signed by a former owner, can.
- */
-export async function verifyHeadChain(
+export async function verifyChatCard(
   keys: HeadKeys,
-  room: { id: string; nonce: string },
+  card: ChatCardRef,
   chain: SignedChatHead[],
-  trusted?: (hash: string) => boolean,
-  pin?: { version: number; hash: string },
-): Promise<string> {
-  if (!chain.length) fail('The group has no head.');
-  const onRoster = (p: string) => keys.verifier(p) !== undefined;
+  trust: {
+    pin?: { version: number; hash: string };
+    vouched?: (hash: string, by: readonly string[]) => boolean;
+  } = {},
+): Promise<VerifiedChatChain> {
+  if (!chain.length || chain.length > MAX_HEAD_LINKS) fail('The chat has no valid head chain.');
   let prev: ChatHead | undefined;
   let prevHash = '';
-  let unchecked = false;
-  let stale = 0;
-  let formerOwners: string[] = [];
+  let unchecked = 0;
+  let trusted: string[] = [];
   const hashes: string[] = [];
+  const heads = new Map<string, string[]>();
   for (const [i, link] of chain.entries()) {
     const { head, by } = link;
-    if (head.room !== room.id || head.version !== i + 1 || head.prev !== prevHash)
-      fail('The group head chain is broken.');
-    checkShape(head);
-    if (!human(by)) checkAgentHead(prev, head, by);
-    if (!prev) {
-      if ((await groupRoomId(by, room.nonce)) !== room.id || !head.owners.includes(by))
-        fail('The group creator does not match its id.');
-    } else if (head.team !== prev.team) fail('A group keeps its team.');
-    else if (!prev.owners.includes(by)) {
-      if (!head.owners.includes(by) || head.owners.some((o) => prev!.owners.includes(o)))
-        fail('A recovery head must make its signer the owner.');
-      if (!maySign(prev, by, onRoster)) [stale, formerOwners] = [i + 1, prev.owners];
-    }
+    if (head.room !== card.id || head.version !== i + 1 || head.prev !== prevHash)
+      fail('The chat head chain is broken.');
+    checkShape(head, card);
+    if (
+      by !== card.owner &&
+      (!prev ||
+        !prev.members.includes(by) ||
+        !same(
+          head.members,
+          prev.members.filter((m) => m !== by),
+        ))
+    )
+      fail("Only the owner changes a chat's members; a member only leaves.");
     const who = keys.verifier(by);
     if (who && who.kid === link.from) {
       if (!(await verify(who.sign, link.sig, await signingInput(keys.account, head))))
-        fail('Bad head signature.');
-      if (human(by)) unchecked = false;
-      // An owner from before the recovery signing a later link vouches for it.
-      if (stale && human(by) && formerOwners.includes(by)) stale = 0;
-    } else unchecked = true;
+        fail('Bad chat head signature.');
+      if (human(by) && trusted.includes(by)) unchecked = 0;
+    } else {
+      if (!unchecked) trusted = prev?.members ?? [card.owner];
+      unchecked = i + 1;
+    }
     prev = head;
     prevHash = await headHash(head);
     hashes.push(prevHash);
+    heads.set(prevHash, head.members);
   }
-  if (stale && !(pin && pin.version >= stale && hashes[pin.version - 1] === pin.hash))
-    fail('The head signer is not an owner.');
-  if (unchecked && !trusted?.(prevHash)) fail('The group head signer is not verified.');
-  return prevHash;
+  if (unchecked) {
+    const { pin, vouched } = trust;
+    const pinned = pin && pin.version >= unchecked && hashes[pin.version - 1] === pin.hash;
+    if (!pinned && !hashes.slice(unchecked - 1).some((h) => vouched?.(h, trusted))) fail(UNVOUCHED);
+  }
+  return { tip: prevHash, head: prev!, heads };
 }
-/** Rejects a chain older than, or forked from, what this client has already seen. */
+/** Rejects a chain older than, or forked from, what this client has already seen; then pins it. */
 export async function checkPin(
   pins: HeadPins | undefined,
-  roomId: string,
+  card: string,
   chain: SignedChatHead[],
   tip: string,
 ) {
-  const pin = pins?.get(roomId);
-  const version = chain.length;
+  const pin = pins?.get(card);
   if (pin) {
-    if (version < pin.version) fail('The group head was rolled back.');
-    const at = await headHash(chain[pin.version - 1]!.head);
-    if (at !== pin.hash) fail('The group head forked.');
+    if (chain.length < pin.version) fail('The chat head was rolled back.');
+    if ((await headHash(chain[pin.version - 1]!.head)) !== pin.hash) fail('The chat head forked.');
   }
-  pins?.set(roomId, { version, hash: tip });
+  pins?.set(card, { version: chain.length, hash: tip });
 }
