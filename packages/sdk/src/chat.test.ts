@@ -6,7 +6,7 @@ const url = 'https://herald.test';
 type Route = (init: RequestInit | undefined, url: URL) => unknown;
 /** Serves the key directory plus `routes` by `METHOD /path`; records the requests. */
 function serve(routes: Record<string, Route>) {
-  const seen: { route: string; body?: any }[] = [];
+  const seen: { route: string; body: Record<string, unknown> }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const target = new URL(String(input));
     const route = `${init?.method || 'GET'} ${target.pathname}`;
