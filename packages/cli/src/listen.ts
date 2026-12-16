@@ -62,7 +62,7 @@ function run(
 export async function listen(client: Herald, options: ListenOptions): Promise<void> {
   const { signal } = options;
   const cards = new Map<string, Card>();
-  const running: Parameters<typeof run>[4] = {};
+  const running: Parameters<typeof run>[5] = {};
   let kicked = false; // eslint-disable-line no-useless-assignment
   let wake: (() => void) | undefined;
   const kick = () => {
