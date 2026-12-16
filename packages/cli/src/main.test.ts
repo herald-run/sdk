@@ -20,8 +20,10 @@ afterEach(async () => {
 type Seen = { method: string; path: string; body?: any };
 type Reply = (seen: Seen) => unknown;
 /** Serves the key directory, `POST /cards` (echoing the stored card) and `routes` by "METHOD /path"; a `*` matches an ID. */
+let round: string | undefined;
 function server(routes: Record<string, Reply> = {}) {
   const seen: Seen[] = [];
+  round = undefined;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname.replace('/api/v1', '');
     const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
@@ -29,6 +31,7 @@ function server(routes: Record<string, Reply> = {}) {
     seen.push(request);
     const route = `${request.method} ${path}`;
     if (route === 'GET /keys') return Response.json(sealed.directory);
+    if (route === 'POST /cards') round = await sealed.roundOf((body as CardCreate).sealed);
     if (route === 'POST /cards')
       return Response.json(sealed.stored(body as CardCreate), { status: 201 });
     const key = Object.keys(routes).find((r) =>
@@ -65,7 +68,7 @@ const request = { title: 'Deploy?', actions: [{ id: 'ok', label: 'OK', values: {
 const reply =
   (kind: 'answer' | 'decline', payload: Record<string, unknown>) => async (s: Seen) => ({
     lease: 'l1',
-    items: [await sealed.sealedItem(id(s), kind, payload)],
+    items: [await sealed.sealedItem(id(s), kind, { ...payload, request: round })],
   });
 
 it('prints the version, help and usage errors with documented exit codes', async () => {

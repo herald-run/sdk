@@ -102,6 +102,9 @@ export const signedReceiver = async (message: string, publicKey: JsonWebKey) => 
   return { claimId, publicKey, sig };
 };
 /** Opens what this connection sealed, as the owner. */
+/** The round a request's sealed state names; its answers carry it as `request`. */
+export const roundOf = async (state: SealedEnvelope) =>
+  (await opened(state)).round as string | undefined;
 export async function opened(envelope: SealedEnvelope): Promise<Payload> {
   const k = await keys();
   return e2ee.open(envelope, {
