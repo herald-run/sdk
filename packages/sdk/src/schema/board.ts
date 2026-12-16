@@ -103,6 +103,8 @@ export type BoardLayoutInput = z.input<typeof boardLayoutSchema>;
 export const boardSchema = z
   .object({
     v: z.literal(1),
+    /** 2 once the one-time sort migration ran; set on the synced board so no device repeats it. */
+    layoutV: z.literal(2).optional(),
     phone: boardLayoutSchema.optional(),
     wide: boardLayoutSchema.optional(),
   })
@@ -125,18 +127,19 @@ const layout = (f: FormFactor, rest: Rect, open: Rect): BoardLayout => ({
       'agents',
       'Agents',
       { kind: ['agent'] },
-      'recent',
+      'manual',
       { x: 0, y: 0, w: defaultGrids[f].cols, h: 1 },
       'fixed',
     ),
-    region('open', 'Needs you', { open: true }, 'deadline', open),
+    region('open', 'Needs you', { open: true }, 'recent', open),
     region('rest', 'Everything else', { rest: true }, 'recent', rest),
   ],
   sizes: {},
 });
-/** A new person's board: agents in a row, then what needs them by deadline, then the rest. */
+/** A new person's board: agents in a row, then what needs them, then the rest, newest first. */
 export const defaultBoard = (): Board => ({
   v: 1,
+  layoutV: 2,
   phone: layout('phone', { x: 0, y: 2, w: 4, h: 1 }, { x: 0, y: 1, w: 4, h: 1 }),
   wide: layout('wide', { x: 4, y: 1, w: 4, h: 1 }, { x: 0, y: 1, w: 4, h: 1 }),
 });
