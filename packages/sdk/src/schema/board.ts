@@ -129,12 +129,12 @@ const layout = (f: FormFactor, rest: Rect, open: Rect): BoardLayout => ({
       { x: 0, y: 0, w: defaultGrids[f].cols, h: 1 },
       'fixed',
     ),
-    region('open', 'Needs you', { open: true }, 'deadline', open),
+    region('open', 'Needs you', { open: true }, 'recent', open),
     region('rest', 'Everything else', { rest: true }, 'recent', rest),
   ],
   sizes: {},
 });
-/** A new person's board: agents in a row, then what needs them by deadline, then the rest. */
+/** A new person's board: agents in a row, then what needs them, then the rest, newest first. */
 export const defaultBoard = (): Board => ({
   v: 1,
   phone: layout('phone', { x: 0, y: 2, w: 4, h: 1 }, { x: 0, y: 1, w: 4, h: 1 }),
