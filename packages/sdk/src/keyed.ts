@@ -581,6 +581,7 @@ export class KeyedSession {
   async openItem(card: CardView, record: ItemRecord): Promise<ItemView> {
     const { sealed, ...meta } = record;
     const view: ItemView = { ...meta, e2ee: true };
+    if (!sealed) return view;
     try {
       if (record.card !== card.id) fail('The item belongs to another card.');
       if (personItemKinds.includes(record.kind) && !record.sender.startsWith('h:'))

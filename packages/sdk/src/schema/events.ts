@@ -112,7 +112,7 @@ export interface CardEventDelivery extends Wake {
 export type StreamFrame =
   /** Cards changed up to `rev`: read `GET /cards?after`. */
   | { type: 'rev'; rev: number }
-  | { type: 'item'; card: string; seq: number; kind: ItemKind; sender: string }
+  | { type: 'item'; card: string; seq: number; kind: ItemKind; sender: string; deleted?: true }
   /** A live frame: `sealed` holds a data patch (`kind: patch`) or presence. */
   | {
       type: 'live';
@@ -127,9 +127,11 @@ export type StreamFrame =
   /** The person's board changed. */
   | { type: 'board'; revision: number }
   | { type: 'typing'; card: string; from: string }
-  | { type: 'stop'; card: string; from: string };
+  | { type: 'stop'; card: string; from: string }
+  /** A person asks the agent (`sub`) of a connection to stop its current work. */
+  | { type: 'halt'; card: string; from: string; sub?: string };
 export type StreamFrameType = StreamFrame['type'];
-const frameTypes: StreamFrameType[] = ['rev', 'item', 'live', 'read', 'board', 'typing', 'stop'];
+const frameTypes: StreamFrameType[] = ['rev', 'item', 'live', 'read', 'board', 'typing', 'stop', 'halt'];
 /** A frame from socket text, or null when it is not one this client understands. */
 export function parseFrame(text: string): StreamFrame | null {
   try {

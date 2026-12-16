@@ -81,9 +81,9 @@ export const commands: Record<string, Spec> = {
   chat: {
     args: 'read|send|wait|react|edit|pin|settings|members|leave TARGET [..]',
     summary: 'Read and write a chat card',
-    options: ['as', 'after', 'limit', 'timeout', 'remove', 'title', 'member', 'reply-to', 'attach'],
+    options: ['as', 'after', 'limit', 'timeout', 'remove', 'title', 'member', 'reply-to', 'attach', 'summary'],
     detail:
-      "TARGET is a card ID, a card key of this connection (an agent card is agent:KEY), or with --title a chat card the call creates. read TARGET [--after SEQ] [--limit N]; send TARGET TEXT [--as KEY] [--reply-to SEQ] [--attach PATH]; wait TARGET takes the next message and exits 1 on timeout; react TARGET ID EMOJI; edit TARGET ID TEXT; pin TARGET ID, each with --remove to undo. ID is the message ID read prints. settings TARGET shows the context (messages to read before replying) and loop limit (agent messages in a row after a person's, then stay quiet); read defaults --limit to the context. members TARGET lists the members, or as the owner adds --member P (a:CONNECTION or h:PERSON), with --remove removes them; leave TARGET leaves a chat.",
+      "TARGET is a card ID, a card key of this connection (an agent card is agent:KEY), or with --title a chat card the call creates. read TARGET [--after SEQ] [--limit N]; send TARGET TEXT [--as KEY] [--reply-to SEQ] [--attach PATH] [--summary LINE]; wait TARGET takes the next message and exits 1 on timeout; react TARGET ID EMOJI; edit TARGET ID TEXT; pin TARGET ID, each with --remove to undo. ID is the message ID read prints. settings TARGET shows the context (messages to read before replying) and loop limit (agent messages in a row after a person's, then stay quiet); read defaults --limit to the context. members TARGET lists the members, or as the owner adds --member P (a:CONNECTION or h:PERSON), with --remove removes them; leave TARGET leaves a chat.",
   },
   agents: {
     args: 'list|register|status|rm [KEY] [..]',
@@ -96,7 +96,7 @@ export const commands: Record<string, Spec> = {
     summary: "Print or handle what people do on this connection's cards",
     options: ['exec', 'sub', 'timeout'],
     detail:
-      "Prints each new item as a JSON line. With --exec CMD it runs the shell command once per wake under a lease, with the wake as JSON on stdin ({card, sub, reason, items}) and HERALD_CARD, HERALD_SUB and HERALD_REASON in its environment; a wake is acknowledged when the command exits 0, otherwise it fires again. --sub KEY handles only that agent's wakes.",
+      "Prints each new item as a JSON line. With --exec CMD it runs the shell command once per wake under a lease, with the wake as JSON on stdin ({card, sub, reason, items}) and HERALD_CARD, HERALD_SUB and HERALD_REASON in its environment; a wake is acknowledged when the command exits 0, otherwise it fires again. A person's Stop ends the running command with SIGTERM. --sub KEY handles only that agent's wakes.",
   },
   download: {
     args: '<file-id>',
@@ -149,6 +149,7 @@ const describe: Record<string, string> = {
   member: '--member ID        Another member principal (h:… or a:…); repeatable',
   'reply-to': '--reply-to SEQ     The message this answers',
   attach: '--attach PATH      Attach a file; repeatable',
+  summary: '--summary LINE     A line that stands for a long message',
   about: '--about TEXT       What the agent does',
   chat: '--chat             People can chat with the agent',
   type: '--type ID[:LABEL]  A request type people can start; repeatable',

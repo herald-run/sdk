@@ -15,6 +15,10 @@ export type ChatMessage = {
   at: string;
   text: string;
   files?: CardFile[];
+  /** A line that stands for a long message. */
+  summary?: string;
+  /** The card a person asked about with this message. */
+  about?: { card: string; title: string };
   replyTo?: number;
   edited?: boolean;
   /** Emoji to the senders who reacted. */
@@ -24,6 +28,8 @@ export type ChatMessage = {
 export type ChatSend = {
   text: string;
   files?: { id: string }[];
+  /** A line that stands for a long message; people read the message under it. */
+  summary?: string;
   /** Another message's `seq` this one answers. */
   replyTo?: number;
   /** Principals to wake (`h:…` or `a:…`). */
@@ -49,7 +55,7 @@ type Sender = (as: ChatSend['as']) => Promise<{ key: string; name: string } | un
 
 const message = (item: ItemView): ChatMessage | undefined => {
   if (item.kind !== 'message' || !item.payload || !('text' in item.payload)) return undefined;
-  const p = item.payload as { text: string; files?: CardFile[]; as?: ChatMessage['as'] };
+  const p = item.payload as Pick<ChatMessage, 'text' | 'files' | 'as' | 'summary' | 'about'>;
   return {
     id: item.id,
     seq: item.seq,
@@ -59,6 +65,8 @@ const message = (item: ItemView): ChatMessage | undefined => {
     at: item.at,
     text: p.text,
     ...(p.files && { files: p.files }),
+    ...(p.summary && { summary: p.summary }),
+    ...(p.about && { about: p.about }),
     ...(item.replyTo && { replyTo: item.replyTo }),
     reactions: {},
     pinned: false,
@@ -138,8 +146,13 @@ export class Chat {
     const card = await this.card();
     const { id, seq } = await card.appendItem(
       'message',
-      { text, ...(rest.files && { files: rest.files }), ...(sender && { as: sender }) },
-      { ...rest, ...(sender && { sub: sender.key }) },
+      {
+        text,
+        ...(rest.files && { files: rest.files }),
+        ...(rest.summary && { summary: rest.summary }),
+        ...(sender && { as: sender }),
+      },
+      { replyTo: rest.replyTo, mentions: rest.mentions, ...(sender && { sub: sender.key }) },
     );
     return { id, seq };
   }

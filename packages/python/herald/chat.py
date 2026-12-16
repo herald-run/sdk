@@ -17,7 +17,7 @@ def _message(item):
     p = item.get("payload")
     if item["kind"] != "message" or not p or "text" not in p:
         return None
-    return {"id": item["id"], "seq": item["seq"], "sender": item["sender"], **({"sub": item["sub"]} if item.get("sub") else {}), **({"as": p["as"]} if p.get("as") else {}), "at": item["at"], "text": p["text"], **({"files": p["files"]} if p.get("files") else {}), **({"replyTo": item["replyTo"]} if item.get("replyTo") else {}), "reactions": {}, "pinned": False}
+    return {"id": item["id"], "seq": item["seq"], "sender": item["sender"], **({"sub": item["sub"]} if item.get("sub") else {}), **({"as": p["as"]} if p.get("as") else {}), "at": item["at"], "text": p["text"], **({"files": p["files"]} if p.get("files") else {}), **({"summary": p["summary"]} if p.get("summary") else {}), **({"about": p["about"]} if p.get("about") else {}), **({"replyTo": item["replyTo"]} if item.get("replyTo") else {}), "reactions": {}, "pinned": False}
 
 
 def fold_messages(items):
@@ -58,11 +58,11 @@ class Chat:
             self._card = await self._open()
         return self._card
 
-    async def send(self, text, *, as_=None, files=None, reply_to=None, mentions=None):
-        """Posts a message; `as_` is an agent key this client registered, or `{key, name}`."""
+    async def send(self, text, *, as_=None, files=None, reply_to=None, mentions=None, summary=None):
+        """Posts a message; `as_` is an agent key this client registered, or `{key, name}`; `summary` is a line that stands for a long message."""
         sender = await self._sender(as_) if self._sender else as_
         sender = sender if isinstance(sender, dict) else None
-        sent = await (await self.card()).append_item("message", {"text": text, **({"files": files} if files else {}), **({"as": sender} if sender else {})}, reply_to=reply_to, mentions=mentions, sub=sender and sender["key"])
+        sent = await (await self.card()).append_item("message", {"text": text, **({"files": files} if files else {}), **({"summary": summary} if summary else {}), **({"as": sender} if sender else {})}, reply_to=reply_to, mentions=mentions, sub=sender and sender["key"])
         return {"id": sent["id"], "seq": sent["seq"]}
 
     async def settings(self):

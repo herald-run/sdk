@@ -77,6 +77,7 @@ const options = {
   exec: { type: 'string' },
   as: { type: 'string' },
   attach: { type: 'string', multiple: true },
+  summary: { type: 'string' },
   remove: { type: 'boolean' },
   limit: { type: 'string' },
   tag: { type: 'string', multiple: true },
@@ -504,6 +505,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
             member: values.member,
             replyTo: integer(values['reply-to'], '--reply-to'),
             attach: values.attach,
+            summary: values.summary,
           },
           io,
         );

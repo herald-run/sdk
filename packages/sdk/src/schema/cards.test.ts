@@ -211,3 +211,15 @@ describe('board', () => {
     expect(ok(layout({ regions: [rest, { ...rest, filter: { open: true } }] }))).toBe(false);
   });
 });
+describe('chat message extras', () => {
+  it('bounds a summary and a quiet flag', () => {
+    expect(itemSchema('message').safeParse({ text: 'x', summary: 's'.repeat(500) }).success).toBe(true);
+    expect(itemSchema('message').safeParse({ text: 'x', summary: 's'.repeat(501) }).success).toBe(false);
+    expect(itemSchema('message').safeParse({ text: 'x', quiet: false }).success).toBe(false);
+  });
+  it('names the connection a halt stops', () => {
+    expect(liveFrameSchema.safeParse({ kind: 'halt', to: 'a:one' }).success).toBe(true);
+    expect(liveFrameSchema.safeParse({ kind: 'halt' }).success).toBe(false);
+    expect(parseFrame('{"type":"halt","card":"c","from":"h:x"}')?.type).toBe('halt');
+  });
+});
