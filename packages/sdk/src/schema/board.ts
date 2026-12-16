@@ -51,6 +51,8 @@ export const regionFilterSchema = z
     unread: z.literal(true),
     /** Only team chats the person observes, not a member of; without it, only their own cards. */
     observer: z.literal(true),
+    /** Team workspace IDs; a personal account's ID is the user ID. */
+    workspace: z.array(z.string().min(1).max(120)).min(1).max(20),
     /** Chosen cards, in this order. */
     ids: z.array(z.string().uuid()).min(1).max(500),
     /** One pinned card. */

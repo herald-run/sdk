@@ -84,6 +84,8 @@ export type WorkspaceInfo = {
   teams: { id: string; slug: string }[];
   /** Every team in the workspace. */
   allTeams: { id: string; slug: string }[];
+  /** The verified roster: member IDs and their signed names. */
+  members: { id: string; name: string }[];
 };
 export type KeyedOptions = {
   /** The newest workspace chain head and roster this token verified; older ones are refused. */
@@ -247,6 +249,7 @@ export class KeyedSession {
       epoch: ws.epoch,
       teams: mine.teams.map(team),
       allTeams: [...ws.teams.keys()].map(team),
+      members: [...ws.members.values()].map((m) => ({ id: m.user, name: m.name })),
     };
   }
   /** A team id from an id or slug, among this connection's teams; its default when omitted. */

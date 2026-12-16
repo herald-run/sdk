@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { version } from '@herald-run/sdk';
 import type { CardCreate } from '@herald-run/sdk/schema';
 import * as sealed from '../../sdk/fixtures/sealed';
+import * as format from './format';
 import { main, type Io } from './main';
 
 let home = '';
@@ -19,8 +20,10 @@ afterEach(async () => {
 type Seen = { method: string; path: string; body?: any };
 type Reply = (seen: Seen) => unknown;
 /** Serves the key directory, `POST /cards` (echoing the stored card) and `routes` by "METHOD /path"; a `*` matches an ID. */
+let round: string | undefined;
 function server(routes: Record<string, Reply> = {}) {
   const seen: Seen[] = [];
+  round = undefined;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname.replace('/api/v1', '');
     const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
@@ -28,6 +31,7 @@ function server(routes: Record<string, Reply> = {}) {
     seen.push(request);
     const route = `${request.method} ${path}`;
     if (route === 'GET /keys') return Response.json(sealed.directory);
+    if (route === 'POST /cards') round = await sealed.roundOf((body as CardCreate).sealed);
     if (route === 'POST /cards')
       return Response.json(sealed.stored(body as CardCreate), { status: 201 });
     const key = Object.keys(routes).find((r) =>
@@ -64,7 +68,7 @@ const request = { title: 'Deploy?', actions: [{ id: 'ok', label: 'OK', values: {
 const reply =
   (kind: 'answer' | 'decline', payload: Record<string, unknown>) => async (s: Seen) => ({
     lease: 'l1',
-    items: [await sealed.sealedItem(id(s), kind, payload)],
+    items: [await sealed.sealedItem(id(s), kind, { ...payload, request: round })],
   });
 
 it('prints the version, help and usage errors with documented exit codes', async () => {
@@ -140,6 +144,14 @@ it('sets, updates, appends to and closes cards by key', async () => {
   expect(created(seen)).toMatchObject({ kind: 'stat', key: expect.any(String) });
   expect((await run(['card', 'set', 'x'])).code).toBe(2);
   expect((await run(['card', 'append', 'build', '--log', 'a', '--row', '{}'])).code).toBe(2);
+});
+it('shows who claimed a request, by roster name or as a former member', async () => {
+  const claim = { by: 'h:ana', at: new Date().toISOString() };
+  const card = await sealed.sealedCard('message', request, { status: 'open', claim });
+  server({ [`GET /cards/${card.id}`]: () => card });
+  const shown = await run(['card', 'get', card.id]);
+  expect(shown.out).toMatch(/claimed by\s+a former member/);
+  expect(format.cardDetail(card as never, 'Ana')).toMatch(/claimed by\s+Ana/);
 });
 it('registers agents and sends chat as one', async () => {
   const seen = server({

@@ -54,7 +54,7 @@ const server = http(async (req, res) => {
               await sealed.sealedItem(
                 request.id,
                 reply.status === 'declined' ? 'decline' : 'answer',
-                reply.payload as never,
+                { ...reply.payload, request: await sealed.roundOf(request.state!) } as never,
               ),
             ],
           }

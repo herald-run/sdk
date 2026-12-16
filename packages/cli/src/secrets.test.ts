@@ -49,13 +49,12 @@ const server = createServer(async (req, res) => {
     result = {
       lease: 'l',
       items: [
-        await sealed.sealedItem(
-          request.id,
-          'answer',
-          fileAnswer === 'plain'
+        await sealed.sealedItem(request.id, 'answer', {
+          ...(fileAnswer === 'plain'
             ? { type: 'submit', value: { file: [fileId] }, files: [sentFile] }
-            : { type: 'submit', value: {}, secrets: [fileAnswer ? 'file' : 'secret'] },
-        ),
+            : { type: 'submit', value: {}, secrets: [fileAnswer ? 'file' : 'secret'] }),
+          request: await sealed.roundOf(request.state!),
+        }),
       ],
     };
   else if (req.url?.endsWith('/secrets'))
