@@ -72,7 +72,8 @@ export function answer(
     if (Array.isArray(v) && !v.length) values[id] = 'none';
   return pairs([['action', a.action], ...Object.entries(values)]);
 }
-export function cardDetail(v: CardView) {
+/** `claimer` is the claim's roster name; none means they left the workspace. */
+export function cardDetail(v: CardView, claimer?: string) {
   const s = v.state;
   return [
     pairs([
@@ -85,6 +86,7 @@ export function cardDetail(v: CardView) {
       ['deadline', v.deadline],
       ['created', v.createdAt],
       ['team', v.team],
+      ['claimed by', v.claim && (claimer ?? 'a former member')],
       ['tags', s?.tags?.join(', ')],
       ['files', s?.files?.map((a) => `${a.name} (${a.id})`).join(', ')],
     ]),

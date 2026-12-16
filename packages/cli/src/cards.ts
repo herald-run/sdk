@@ -127,7 +127,9 @@ export async function card(
     }
     case 'get': {
       const { view } = await cardOf(client, need());
-      print(format.cardDetail(view), view);
+      const roster = view.claim ? (await client.workspace())?.members : undefined;
+      const claimer = roster?.find((m) => m.id === view.claim?.by)?.name;
+      print(format.cardDetail(view, claimer), view);
       return 0;
     }
     case 'list': {

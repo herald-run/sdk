@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { version } from '@herald-run/sdk';
 import type { CardCreate } from '@herald-run/sdk/schema';
 import * as sealed from '../../sdk/fixtures/sealed';
+import * as format from './format';
 import { main, type Io } from './main';
 
 let home = '';
@@ -140,6 +141,14 @@ it('sets, updates, appends to and closes cards by key', async () => {
   expect(created(seen)).toMatchObject({ kind: 'stat', key: expect.any(String) });
   expect((await run(['card', 'set', 'x'])).code).toBe(2);
   expect((await run(['card', 'append', 'build', '--log', 'a', '--row', '{}'])).code).toBe(2);
+});
+it('shows who claimed a request, by roster name or as a former member', async () => {
+  const claim = { by: 'h:ana', at: new Date().toISOString() };
+  const card = await sealed.sealedCard('message', request, { status: 'open', claim });
+  server({ [`GET /cards/${card.id}`]: () => card });
+  const shown = await run(['card', 'get', card.id]);
+  expect(shown.out).toMatch(/claimed by\s+a former member/);
+  expect(format.cardDetail(card as never, 'Ana')).toMatch(/claimed by\s+Ana/);
 });
 it('registers agents and sends chat as one', async () => {
   const seen = server({

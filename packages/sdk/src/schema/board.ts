@@ -49,6 +49,8 @@ export const regionFilterSchema = z
     from: z.array(z.string().min(1).max(120)).min(1).max(50),
     tag: z.array(tagSchema).min(1).max(20),
     unread: z.literal(true),
+    /** Team workspace IDs; a personal account's ID is the user ID. */
+    workspace: z.array(z.string().min(1).max(120)).min(1).max(20),
     /** Chosen cards, in this order. */
     ids: z.array(z.string().uuid()).min(1).max(500),
     /** One pinned card. */

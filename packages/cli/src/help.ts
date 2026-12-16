@@ -134,7 +134,7 @@ const describe: Record<string, string> = {
   'no-browser': '--no-browser       Print the approval link only',
   'safety-code': '--safety-code CODE Expected 30-digit account safety code (end-to-end encryption)',
   workspace: '--workspace SLUG   Connect to a team workspace instead of your personal account',
-  team: "--team SLUG        Team to send to (team workspaces; default: the connection's first team)",
+  team: '--team SLUG        Team inside the workspace (workspaces with several teams)',
   after: '--after N          Revision or item sequence to start after',
   out: '-o, --out [FIELD=]PATH New output file (must not exist); repeatable for answers',
   card: '--card ID          Card with the attachment (decrypts it)',
