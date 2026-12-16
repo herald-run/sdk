@@ -90,12 +90,7 @@
           {
             "id": "<id>",
             "name": "Runner",
-            "scopes": [
-              "messages:send",
-              "messages:read",
-              "events:read",
-              "files:write"
-            ],
+            "scopes": ["messages:send", "messages:read", "events:read", "files:write"],
             "createdAt": "<time>",
             "e2ee": true
           }

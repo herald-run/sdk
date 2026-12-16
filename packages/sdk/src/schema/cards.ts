@@ -5,6 +5,7 @@ import { elementTreeSchema, listRowSchema, tableColumnsSchema, textTones } from 
 import { fieldsSchema, validateAnswers, type Field } from './forms';
 import { reviewBlockSchema, reviewImageTypes, type ReviewBlock } from './review';
 import { requestTypeSchema } from './session';
+import type { CardRoute, Claim } from './team';
 
 /** A card is the only thing on the board; its kind picks the template. A message that asks is a request. */
 export const cardKinds = ['message', 'chat', 'agent', 'list', 'stat', 'custom'] as const;
@@ -507,6 +508,10 @@ export interface CardRecord {
   /** An agent card that takes chat. */
   chat?: true;
   team?: string;
+  /** A team request someone is on: a hint, never proof of who answers. */
+  claim?: Claim;
+  /** A team request's routing, while people are being asked. */
+  route?: CardRoute;
   /** Team chats: every signed head, oldest first. */
   chain?: SignedChatHeadInput[];
   /** Team chats: the caller's join; earlier items are served only when shared. */

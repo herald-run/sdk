@@ -107,6 +107,14 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HeraldError):
             keyed.check_fields([{**fields[0], "type": "text"}])
 
+    async def test_cards_keep_claim_and_route(self):
+        claim = {"by": "h:ana", "at": "2030-01-01T00:00:00.000Z", "until": "2030-01-01T01:00:00.000Z"}
+        route = {"asking": ["h:ana"], "turn": "h:ana", "next": "2030-01-01T00:10:00.000Z", "everyone": True, "waiting": True}
+        routes = {"GET /api/v1/keys": DIRECTORY, "GET /api/v1/cards/": {**ASK, "claim": claim, "route": route}}
+        async with client(routes, []) as herald:
+            card = await herald.get_card(ASK["id"])
+            self.assertEqual((card.view["claim"], card.view["route"]), (claim, route))
+
     async def test_items_from_the_wrong_sender_are_unverified(self):
         async with client({"GET /api/v1/keys": DIRECTORY}, []) as herald:
             card = await card_view(herald, ASK)

@@ -462,7 +462,7 @@ class KeyedSession:
         if ws is None:
             return None
         team = lambda i: {"id": i, "slug": ws.teams[i]["slug"]}  # noqa: E731
-        return {"id": ws.workspace, "fingerprint": self.fingerprint, "epoch": ws.epoch, "teams": [team(i) for i in s["mine"]["teams"]], "allTeams": [team(i) for i in ws.teams]}
+        return {"id": ws.workspace, "fingerprint": self.fingerprint, "epoch": ws.epoch, "teams": [team(i) for i in s["mine"]["teams"]], "allTeams": [team(i) for i in ws.teams], "members": [{"id": m["user"], "name": m["name"]} for m in ws.members.values()]}
 
     def _team(self, s, wanted=None):
         ws = s.get("ws")
