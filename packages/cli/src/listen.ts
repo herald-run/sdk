@@ -29,6 +29,7 @@ function run(
   items: ItemView[],
   env: ListenOptions['env'],
   seconds: number,
+  running: { current?: { card: string; sub: string; stop: () => void } },
 ) {
   const body = JSON.stringify({ ...wake, items: items.map(view) });
   return new Promise<boolean>((resolve) => {
@@ -41,10 +42,13 @@ function run(
       },
       stdio: ['pipe', 'inherit', 'inherit'],
     });
-    const timer = setTimeout(() => child.kill('SIGTERM'), seconds * 1000);
+    const stop = () => child.kill('SIGTERM');
+    const timer = setTimeout(stop, seconds * 1000);
+    running.current = { card: wake.card, sub: wake.sub ?? '', stop };
     child.on('error', () => resolve(false));
     child.on('close', (code) => {
       clearTimeout(timer);
+      running.current = undefined;
       resolve(code === 0);
     });
     child.stdin.on('error', () => {});
@@ -58,6 +62,7 @@ function run(
 export async function listen(client: Herald, options: ListenOptions): Promise<void> {
   const { signal } = options;
   const cards = new Map<string, Card>();
+  const running: Parameters<typeof run>[5] = {};
   let kicked = false; // eslint-disable-line no-useless-assignment
   let wake: (() => void) | undefined;
   const kick = () => {
@@ -66,6 +71,10 @@ export async function listen(client: Herald, options: ListenOptions): Promise<vo
   };
   const unsubscribe = client.live.subscribe((event) => {
     if (event.type === 'open' || event.type === 'item') kick();
+    // A person asked this agent to stop: the handler it runs for that card ends.
+    const now = running.current;
+    if (event.type === 'halt' && now?.card === event.card && (!event.sub || now.sub === event.sub))
+      now.stop();
   });
   signal?.addEventListener('abort', kick, { once: true });
   try {
@@ -82,7 +91,9 @@ export async function listen(client: Herald, options: ListenOptions): Promise<vo
         if (!lease) continue;
         handled++;
         if (options.exec) {
-          if (await run(options.exec, w, lease.items, options.env, options.timeout ?? 3600))
+          if (
+            await run(options.exec, w, lease.items, options.env, options.timeout ?? 3600, running)
+          )
             await lease.ack();
         } else {
           for (const item of lease.items)

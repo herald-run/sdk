@@ -30,6 +30,8 @@ export interface Account {
   plan: Plan;
   /** Agent Updates this period: each stored write by an agent counts one; people and live frames are free. */
   used: number;
+  /** Open requests: each holds one Agent Update until it closes. */
+  reserved?: number;
   /** Top-up Agent Updates left, used after the plan's allowance. */
   credits?: number;
   devices?: number;

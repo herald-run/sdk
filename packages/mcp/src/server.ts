@@ -355,15 +355,24 @@ export function createServer(client: () => Promise<Herald>) {
       text: z.string().min(1).max(10_000),
       as,
       replyTo: z.number().int().optional().describe('Seq of the message it answers'),
+      summary: z
+        .string()
+        .max(500)
+        .optional()
+        .describe('One line that stands for a long message; people read the text under it'),
       files: files.optional(),
       ...chatInit,
     },
-    async ({ target: ref, text, as: sender, replyTo, files: paths, title, members }, herald) => {
+    async (
+      { target: ref, text, as: sender, replyTo, summary, files: paths, title, members },
+      herald,
+    ) => {
       const chat = herald.chat(ref, title ? { title, members } : {});
       const sent = await chat.send({
         text,
         as: sender,
         replyTo,
+        summary,
         files: await attach(herald, paths),
       });
       return json(sent);

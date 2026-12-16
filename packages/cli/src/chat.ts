@@ -15,6 +15,7 @@ export type ChatFlags = {
   member?: string[];
   replyTo?: number;
   attach?: string[];
+  summary?: string;
 };
 /** `herald chat read|send|wait|react|edit|pin|settings|members|leave TARGET ...`. */
 export async function chat(
@@ -55,7 +56,13 @@ export async function chat(
       const text = rest.join(' ');
       const files = [];
       for (const path of flags.attach || []) files.push(await uploadPath(client, path));
-      const sent = await room.send({ text, as: flags.as, replyTo: flags.replyTo, files });
+      const sent = await room.send({
+        text,
+        as: flags.as,
+        replyTo: flags.replyTo,
+        files,
+        summary: flags.summary,
+      });
       print(sent.id, sent);
       return 0;
     }

@@ -121,6 +121,8 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
             item = {"card": card.id, "id": "i", "seq": 1, "sender": "a:00000000-0000-4000-8000-000000000001", "at": "t", "sealed": {}}
             opened = [await herald._keys.open_item(card.view, {**item, "kind": kind, **({"sender": "h:other"} if kind == "log" else {})}) for kind in ("answer", "log")]
             self.assertEqual([i.get("unverified") for i in opened], [True, True])
+            gone = await herald._keys.open_item(card.view, {"card": card.id, "id": "d", "seq": 2, "kind": "message", "sender": "h:other", "at": "t", "deleted": True})
+            self.assertTrue(gone["deleted"])
 
     async def test_answers_name_their_round_and_wait_takes_the_newest_of_this_one(self):
         submit = {"type": "submit", "value": {"approve": True}, "request": "round-1"}

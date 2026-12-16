@@ -49,6 +49,8 @@ export const regionFilterSchema = z
     from: z.array(z.string().min(1).max(120)).min(1).max(50),
     tag: z.array(tagSchema).min(1).max(20),
     unread: z.literal(true),
+    /** Only team chats the person observes, not a member of; without it, only their own cards. */
+    observer: z.literal(true),
     /** Team workspace IDs; a personal account's ID is the user ID. */
     workspace: z.array(z.string().min(1).max(120)).min(1).max(20),
     /** Chosen cards, in this order. */
@@ -102,6 +104,18 @@ export const boardLayoutSchema = z
   });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 export type BoardLayoutInput = z.input<typeof boardLayoutSchema>;
+/** Low-saturation tints a person may give an agent's cards; none is the neutral default. */
+export const agentColors = [
+  'red',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+  'pink',
+] as const;
+export type AgentColor = (typeof agentColors)[number];
 export const boardSchema = z
   .object({
     v: z.literal(1),
@@ -109,6 +123,8 @@ export const boardSchema = z
     layoutV: z.literal(2).optional(),
     phone: boardLayoutSchema.optional(),
     wide: boardLayoutSchema.optional(),
+    /** Tints by card owner (`a:<connection>`); absent means neutral. */
+    colors: z.record(z.string().max(80), z.enum(agentColors)).optional(),
   })
   .strict();
 export type Board = z.infer<typeof boardSchema>;

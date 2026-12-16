@@ -16,7 +16,13 @@ import {
  */
 export const cardEventSchema = z.discriminatedUnion('type', [
   /** A button. */
-  z.object({ type: z.literal('action'), el: elementIdSchema.optional(), action: actionIdSchema }),
+  z.object({
+    type: z.literal('action'),
+    el: elementIdSchema.optional(),
+    action: actionIdSchema,
+    /** The card this request type follows, from "Follow Up". */
+    follows: z.string().uuid().optional(),
+  }),
   /** An input's new value; a checkable list sends `{row, checked}`. */
   z.object({ type: z.literal('set'), el: elementIdSchema, value: z.unknown() }),
   /** Form values, with the action that sent them; `files` carries uploaded files' keys. */
@@ -30,6 +36,8 @@ export const cardEventSchema = z.discriminatedUnion('type', [
     secrets: z.array(z.string().max(64)).max(30).optional(),
     /** The `round` of the request it answers. */
     request: z.string().max(64).optional(),
+    /** The card this request type follows, from "Follow Up". */
+    follows: z.string().uuid().optional(),
   }),
   /** Declines a request, with an optional note. */
   z.object({
@@ -112,7 +120,7 @@ export interface CardEventDelivery extends Wake {
 export type StreamFrame =
   /** Cards changed up to `rev`: read `GET /cards?after`. */
   | { type: 'rev'; rev: number }
-  | { type: 'item'; card: string; seq: number; kind: ItemKind; sender: string }
+  | { type: 'item'; card: string; seq: number; kind: ItemKind; sender: string; deleted?: true }
   /** A live frame: `sealed` holds a data patch (`kind: patch`) or presence. */
   | {
       type: 'live';
@@ -127,9 +135,20 @@ export type StreamFrame =
   /** The person's board changed. */
   | { type: 'board'; revision: number }
   | { type: 'typing'; card: string; from: string }
-  | { type: 'stop'; card: string; from: string };
+  | { type: 'stop'; card: string; from: string }
+  /** A person asks the agent (`sub`) of a connection to stop its current work. */
+  | { type: 'halt'; card: string; from: string; sub?: string };
 export type StreamFrameType = StreamFrame['type'];
-const frameTypes: StreamFrameType[] = ['rev', 'item', 'live', 'read', 'board', 'typing', 'stop'];
+const frameTypes: StreamFrameType[] = [
+  'rev',
+  'item',
+  'live',
+  'read',
+  'board',
+  'typing',
+  'stop',
+  'halt',
+];
 /** A frame from socket text, or null when it is not one this client understands. */
 export function parseFrame(text: string): StreamFrame | null {
   try {

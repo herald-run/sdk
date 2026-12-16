@@ -306,6 +306,12 @@ export const itemPayloadSchemas = {
     text: z.string().max(50_000),
     files: z.array(fileSchema).max(10).optional(),
     as: messageSenderSchema.optional(),
+    /** A line that stands for a long message; readers show the message under it. */
+    summary: z.string().max(500).optional(),
+    /** A person's note that wakes no agent; readers honour it only on a person's message. */
+    quiet: z.literal(true).optional(),
+    /** The card this message is about, from "Chat About This". */
+    about: z.object({ card: z.string().uuid(), title: z.string().max(200) }).optional(),
   }),
   log: z.object({
     lines: z.array(logLineSchema).min(1).max(1000),
@@ -427,6 +433,8 @@ export const itemAppendSchema = z
     sub: agentKey.optional(),
     replyTo: z.number().int().positive().optional(),
     mentions: z.array(principalSchema).max(64).optional(),
+    /** A person's message that wakes no agent and that connections never read. */
+    quiet: z.literal(true).optional(),
     files: fileIds,
     secrets: z.record(z.string().max(64), sealedEnvelopeSchema).optional(),
     secretFiles: z.array(uuid).max(30).optional(),
@@ -435,21 +443,26 @@ export const itemAppendSchema = z
   .refine(
     (i) => i.kind === 'answer' || (!i.secrets && !i.secretFiles),
     'Only answers carry secrets.',
-  );
+  )
+  .refine((i) => !i.quiet || i.kind === 'message', 'Only messages are quiet.');
 export type ItemAppend = z.input<typeof itemAppendSchema>;
 /** `POST /cards/:id/live`: never stored. `patch` and `presence` are sealed as `ctx.t = "live"`. */
 export const liveFrameSchema = z
   .object({
-    kind: z.enum(['patch', 'presence', 'typing', 'stop']),
+    kind: z.enum(['patch', 'presence', 'typing', 'stop', 'halt']),
     /** The state revision a patch applies on; patches on an older one are dropped. */
     rev: z.number().int().nonnegative().optional(),
     sealed: liveEnvelopeSchema.optional(),
+    /** `halt`: the connection to stop, and its agent when it has several. */
+    to: principalSchema.optional(),
+    sub: agentKey.optional(),
   })
   .strict()
   .refine(
     (f) => (f.kind === 'patch' || f.kind === 'presence') === !!f.sealed,
-    'Patch and presence frames are sealed; typing and stop are not.',
-  );
+    'Patch and presence frames are sealed; the others are not.',
+  )
+  .refine((f) => (f.kind === 'halt') === !!f.to, 'Halt names the connection to stop.');
 export type LiveFrame = z.input<typeof liveFrameSchema>;
 /** `PATCH /cards/:id`: the person's own flags; `archived` hides a card from the board. */
 export const cardFlagsSchema = z
@@ -529,12 +542,21 @@ export interface CardRecord {
   archived: boolean;
   muted: boolean;
   pinnedAt?: string;
+  /** A chat's agents the people set off the default (`all`): who wakes on what. */
+  notifies?: Record<string, AgentNotify>;
   /** The change feed position (`GET /cards?after=rev`). */
   rev: number;
   createdAt: string;
   lastAt: string;
   expiresAt?: string;
 }
+/** When an agent in a chat wakes: on every message, on tags, on tags and replies to it, or never. */
+export const agentNotifies = ['all', 'tagged', 'replies', 'never'] as const;
+export type AgentNotify = (typeof agentNotifies)[number];
+/** `PUT /cards/:id/notify`: a person in the chat sets one agent's mode. */
+export const agentNotifySchema = z
+  .object({ agent: principalSchema, mode: z.enum(agentNotifies) })
+  .strict();
 export interface CardTombstone {
   id: string;
   rev: number;
@@ -549,7 +571,12 @@ export interface ItemRecord {
   sender: string;
   sub?: string;
   at: string;
-  sealed: z.infer<typeof servedItemEnvelopeSchema>;
+  /** Absent once the sender deleted the item. */
+  sealed?: z.infer<typeof servedItemEnvelopeSchema>;
+  /** The sender deleted it: the server dropped its content and files. */
+  deleted?: true;
+  /** A person's message that woke no agent. */
+  quiet?: true;
   replyTo?: number;
   mentions?: string[];
 }

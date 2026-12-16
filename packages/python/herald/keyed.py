@@ -347,6 +347,8 @@ def check_item(kind, payload):
     if kind == "message":
         if not _fits(p.get("text"), 50000):
             _invalid("A message holds at most 50,000 characters.")
+        if "summary" in p and not _fits(p["summary"], 500):
+            _invalid("A summary holds at most 500 characters.")
         return {**p, **({"files": check_files(p["files"])} if "files" in p else {}), **({"as": check_sender(p["as"])} if "as" in p else {})}
     if kind == "log":
         lines = p.get("lines")
@@ -760,8 +762,10 @@ class KeyedSession:
         Answers and declines name the request's `round`: one to an earlier round opens flagged `earlier`;
         one to this round must fit the request."""
         record = dict(record)
-        sealed = record.pop("sealed")
+        sealed = record.pop("sealed", None)
         view = {**record, "e2ee": True}
+        if sealed is None:
+            return view  # a deleted item has nothing sealed
         try:
             if record["card"] != card["id"]:
                 e2ee._fail("The item belongs to another card.")

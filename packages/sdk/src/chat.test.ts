@@ -147,3 +147,24 @@ it('reads the chat settings, stops a loop and changes members', async () => {
   expect(seen.find((s) => s.route.endsWith('/members'))!.body).toEqual({ add: ['a:x'] });
   expect(seen.some((s) => s.route.startsWith('DELETE'))).toBe(true);
 });
+
+it('reads summaries and what a message is about, and skips deleted messages', async () => {
+  const card = await chatCard();
+  const about = { card: crypto.randomUUID(), title: 'Deploy?' };
+  const gone = await sealed.sealedItem(card.id, 'message', { text: 'x' }, { seq: 2 });
+  const items = [
+    await sealed.sealedItem(
+      card.id,
+      'message',
+      { text: 'long', summary: 'Short', about },
+      { seq: 1 },
+    ),
+    { ...gone, sealed: undefined, deleted: true },
+  ];
+  serve({
+    [`GET /api/v1/cards/${card.id}`]: () => card,
+    [`GET /api/v1/cards/${card.id}/items`]: () => ({ items }),
+  });
+  const messages = await new Herald({ apiKey: sealed.token, url }).chat(card.id).read();
+  expect(messages).toMatchObject([{ text: 'long', summary: 'Short', about }]);
+});

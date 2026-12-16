@@ -66,6 +66,8 @@ export type AppendInput =
       message: string;
       files?: { id: string }[];
       as?: { key: string; name: string };
+      /** A line that stands for a long message. */
+      summary?: string;
       replyTo?: number;
       mentions?: string[];
     };
@@ -345,6 +347,7 @@ export class Card {
         text: input.message,
         ...(input.files && { files: input.files }),
         ...(input.as && { as: input.as }),
+        ...(input.summary && { summary: input.summary }),
       },
       input,
     );
