@@ -124,7 +124,7 @@ export const cardRouteSchema = z
   })
   .strict();
 export type CardRoute = z.infer<typeof cardRouteSchema>;
-/** `PUT /members/me/availability`: away members are skipped by routing. */
+/** @deprecated The removed `PUT /members/me/availability` (410 `GONE`); use `memberPrefsSchema`. */
 export const memberAvailabilitySchema = z
   .object({ away: z.boolean(), until: z.string().datetime().optional() })
   .strict();

@@ -21,17 +21,17 @@ describe('routing policy', () => {
     });
     expect(routingPolicySchema.parse({ levels: [level] }).levels[0].then).toBe('level');
   });
-  it('takes every old policy shape, field by field', () => {
-    const old = {
+  it('takes every policy field', () => {
+    const policy = {
       levels: [
-        { ask: ['h:a', 'h:b'], how: 'all', then: 'level', wait: 180, release: 900 },
+        { ask: ['a', 'b'], how: 'all', then: 'level', wait: 180, release: 900 },
         { ask: 'all', how: 'turns', then: 'person', wait: 60 },
-        { ask: ['h:a'], how: 'least', then: 'level', wait: 3600 },
+        { ask: ['a'], how: 'least', then: 'level', wait: 3600 },
       ],
       repeat: 0,
       finally: 'stop',
     };
-    expect(routingPolicySchema.parse(old)).toEqual(old);
+    expect(routingPolicySchema.parse(policy)).toEqual(policy);
   });
   it('enforces the limits', () => {
     const policy = (p: object) => ({ levels: [level], ...p });
