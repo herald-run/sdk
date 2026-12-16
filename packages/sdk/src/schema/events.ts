@@ -16,7 +16,13 @@ import {
  */
 export const cardEventSchema = z.discriminatedUnion('type', [
   /** A button. */
-  z.object({ type: z.literal('action'), el: elementIdSchema.optional(), action: actionIdSchema }),
+  z.object({
+    type: z.literal('action'),
+    el: elementIdSchema.optional(),
+    action: actionIdSchema,
+    /** The card this request type follows, from "Follow Up". */
+    follows: z.string().uuid().optional(),
+  }),
   /** An input's new value; a checkable list sends `{row, checked}`. */
   z.object({ type: z.literal('set'), el: elementIdSchema, value: z.unknown() }),
   /** Form values, with the action that sent them; `files` carries uploaded files' keys. */
@@ -30,6 +36,8 @@ export const cardEventSchema = z.discriminatedUnion('type', [
     secrets: z.array(z.string().max(64)).max(30).optional(),
     /** The `round` of the request it answers. */
     request: z.string().max(64).optional(),
+    /** The card this request type follows, from "Follow Up". */
+    follows: z.string().uuid().optional(),
   }),
   /** Declines a request, with an optional note. */
   z.object({
