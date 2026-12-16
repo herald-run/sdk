@@ -139,7 +139,16 @@ export type StreamFrame =
   /** A person asks the agent (`sub`) of a connection to stop its current work. */
   | { type: 'halt'; card: string; from: string; sub?: string };
 export type StreamFrameType = StreamFrame['type'];
-const frameTypes: StreamFrameType[] = ['rev', 'item', 'live', 'read', 'board', 'typing', 'stop', 'halt'];
+const frameTypes: StreamFrameType[] = [
+  'rev',
+  'item',
+  'live',
+  'read',
+  'board',
+  'typing',
+  'stop',
+  'halt',
+];
 /** A frame from socket text, or null when it is not one this client understands. */
 export function parseFrame(text: string): StreamFrame | null {
   try {

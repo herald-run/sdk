@@ -153,7 +153,12 @@ it('reads summaries and what a message is about, and skips deleted messages', as
   const about = { card: crypto.randomUUID(), title: 'Deploy?' };
   const gone = await sealed.sealedItem(card.id, 'message', { text: 'x' }, { seq: 2 });
   const items = [
-    await sealed.sealedItem(card.id, 'message', { text: 'long', summary: 'Short', about }, { seq: 1 }),
+    await sealed.sealedItem(
+      card.id,
+      'message',
+      { text: 'long', summary: 'Short', about },
+      { seq: 1 },
+    ),
     { ...gone, sealed: undefined, deleted: true },
   ];
   serve({
