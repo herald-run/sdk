@@ -109,7 +109,7 @@ class KeyedTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cards_keep_claim_and_route(self):
         claim = {"by": "h:ana", "at": "2030-01-01T00:00:00.000Z", "until": "2030-01-01T01:00:00.000Z"}
-        route = {"asking": ["h:ana"], "turn": "h:ana", "next": "2030-01-01T00:10:00.000Z", "waiting": True}
+        route = {"asking": ["h:ana"], "turn": "h:ana", "next": "2030-01-01T00:10:00.000Z", "everyone": True, "waiting": True}
         routes = {"GET /api/v1/keys": DIRECTORY, "GET /api/v1/cards/": {**ASK, "claim": claim, "route": route}}
         async with client(routes, []) as herald:
             card = await herald.get_card(ASK["id"])

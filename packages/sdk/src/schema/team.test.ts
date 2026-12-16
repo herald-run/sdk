@@ -80,8 +80,15 @@ describe('members and claims', () => {
       until: '2030-01-01T01:00:00.000Z',
     };
     expect(claimSchema.parse(claim)).toEqual(claim);
-    const route = { asking: ['h:a'], turn: 'h:a', next: '2030-01-01T00:10:00.000Z', waiting: true };
+    const route = {
+      asking: ['h:a'],
+      turn: 'h:a',
+      next: '2030-01-01T00:10:00.000Z',
+      everyone: true,
+      waiting: true,
+    };
     expect(cardRouteSchema.parse(route)).toEqual(route);
+    expect(ok(cardRouteSchema, { asking: [], everyone: false })).toBe(false);
     expect(ok(claimSchema, { at: claim.at })).toBe(false);
   });
 });

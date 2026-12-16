@@ -117,6 +117,8 @@ export const cardRouteSchema = z
     asking: z.array(member),
     turn: member.optional(),
     next: z.string().datetime().optional(),
+    /** The step at `next` asks every available person ("Everyone at 14:20"), not one. */
+    everyone: z.literal(true).optional(),
     /** Nobody is available; the request waits for the first member who will be. */
     waiting: z.literal(true).optional(),
   })
