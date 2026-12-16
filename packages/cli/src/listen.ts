@@ -73,7 +73,7 @@ export async function listen(client: Herald, options: ListenOptions): Promise<vo
     if (event.type === 'open' || event.type === 'item') kick();
     // A person asked this agent to stop: the handler it runs for that card ends.
     const now = running.current;
-    if (event.type === 'halt' && now?.card === event.card && now.sub === (event.sub ?? ''))
+    if (event.type === 'halt' && now?.card === event.card && (!event.sub || now.sub === event.sub))
       now.stop();
   });
   signal?.addEventListener('abort', kick, { once: true });

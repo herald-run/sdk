@@ -762,8 +762,10 @@ class KeyedSession:
         Answers and declines name the request's `round`: one to an earlier round opens flagged `earlier`;
         one to this round must fit the request."""
         record = dict(record)
-        sealed = record.pop("sealed")
+        sealed = record.pop("sealed", None)
         view = {**record, "e2ee": True}
+        if sealed is None:
+            return view  # a deleted item has nothing sealed
         try:
             if record["card"] != card["id"]:
                 e2ee._fail("The item belongs to another card.")
