@@ -9,6 +9,7 @@ import {
   diffPatch,
   elementTreeSchema,
   eventItemKind,
+  htmlPage,
   itemSchema,
   minSize,
   MIN_SIZE,
@@ -44,6 +45,27 @@ describe('element trees', () => {
     const table = { el: 'table', columns: ['A', 'B'], rows: [['1']] };
     expect(elementTreeSchema.safeParse(table).success).toBe(false);
     expect(elementTreeSchema.safeParse({ el: 'grid' }).success).toBe(false);
+  });
+  it('takes an html drawing, inline or bound, with its description', () => {
+    const drawing = (node: object) =>
+      elementTreeSchema.safeParse({ el: 'html', alt: 'A plan', ...node }).success;
+    expect(drawing({ html: '<svg></svg>' })).toBe(true);
+    expect(drawing({ bind: '/drawing' })).toBe(true);
+    expect(drawing({ html: 'x', alt: undefined })).toBe(false);
+    expect(drawing({ html: 'x'.repeat(60_001) })).toBe(false);
+  });
+  it('writes the page of a drawing: its policy first, the theme, the font only if given', () => {
+    const plain = htmlPage('<b>Drawn</b>');
+    expect(plain).toMatch(
+      /<head>\s*<meta http-equiv="Content-Security-Policy" content="default-src 'none'/,
+    );
+    expect(plain).toContain('<body><b>Drawn</b></body>');
+    expect(plain).not.toContain('font-src');
+    expect(plain).toContain('data-theme="light"');
+    const font = 'https://example.com/inter.woff2';
+    const page = htmlPage('', { dark: true, font });
+    expect(page).toContain('data-theme="dark"');
+    expect(page).toContain(`font-src ${font};`);
   });
 });
 describe('card state', () => {

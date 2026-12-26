@@ -4,6 +4,7 @@ Client packages: `@herald-run/sdk`, `@herald-run/cli`, `@herald-run/mcp` and the
 
 ## Unreleased
 
+- Custom cards: an `html` element, a drawing made with its own HTML, CSS and inline SVG (up to 60,000 characters, with a required `alt`), shown in a card's detail. `htmlPage(html, { dark, touch, font })` returns the page it is shown in, with the theme as CSS variables, to render and check one before sending it; the app also sanitizes the drawing. Older apps show a note to update in its place.
 - Custom cards: `state` on `text` and list rows (pending, active, waiting, done, failed, stopped) leads them with an icon, `nested` rows sit under the one above, and `bar` takes `steps`, one segment each. An `avatar` without a name or file is the card's sender; first on a face and without `hide`, it replaces the From line. `as.color` tints that monogram, and `wide` is the size hint for wide boards. Older apps ignore all of these.
 - Board: regions take `page` (phone layouts, a swipe to the side each, up to 5) and the sort `needs` (cards that need the person first, then oldest first).
 - Team workspaces: requests carry `claim` and `route` on `CardRecord`; new schemas `routingPolicySchema` (levels, `repeat`, `finally`; the old shape is replaced), `workingHoursSchema`, `memberPrefsSchema`, `claimSchema`, `claimInputSchema` and `cardRouteSchema`; region filters take `workspace`; `workspace()` lists the roster. CLI `card get` prints who claimed a request. Removed: `routingStates`, `routingModes`, `teamPreferencesSchema`, `updatePushes`.
