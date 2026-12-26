@@ -6,7 +6,8 @@ import { sessionOptionsSchema } from './session';
 /**
  * Element trees render custom cards and the built-in templates. A node is `{el, id?, bind?, ...props}`;
  * `bind` is a JSON pointer into the card's `data` that supplies the element's main value (`md`,
- * `value`, `rows`…). There is no custom CSS: the elements and the five text styles are the vocabulary.
+ * `value`, `rows`…). There is no custom CSS outside an `html` drawing: the elements and the five
+ * text styles are the vocabulary.
  */
 export const elementLimits = { nodes: 500, depth: 8 };
 export const elementIdSchema = z.string().regex(/^[a-zA-Z][\w-]{0,63}$/);
@@ -90,6 +91,16 @@ const leaves = [
     file: z.string().uuid().optional(),
     alt: z.string().max(500).optional(),
     fit: z.enum(['cover', 'contain']).optional(),
+  }),
+  /**
+   * A drawing in the sender's own HTML, CSS and inline SVG, shown in the detail only: a picture
+   * read as `alt`, where nothing runs, loads, links or takes input. See `htmlPage`.
+   */
+  z.object({
+    ...base,
+    el: z.literal('html'),
+    html: z.string().max(60_000).optional(),
+    alt: z.string().min(1).max(500),
   }),
   z.object({
     ...base,

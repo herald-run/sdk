@@ -3,6 +3,7 @@ export * from './session';
 export * from './message';
 export * from './cards';
 export * from './elements';
+export * from './html';
 export * from './board';
 export * from './events';
 export * from './actions';

@@ -66,7 +66,7 @@ export type {
 export { Coalescer, COALESCE_MS, LOG_BATCH_MS, Card } from './cards.js';
 export type { Answer, AppendInput, EventOptions, CardInit, CardMeta, CardPatch } from './cards.js';
 export { createKeys, seal, unseal } from './schema/crypto.js';
-export { chatFileLimits, chatImageLimits, fileTypeOf } from './schema/index.js';
+export { chatFileLimits, chatImageLimits, fileTypeOf, htmlPage } from './schema/index.js';
 export { HeraldError, parseRetryAfter } from './http.js';
 export { E2eeError } from './e2ee/index.js';
 export type { FileAttachment, WorkspaceInfo } from './keyed.js';
