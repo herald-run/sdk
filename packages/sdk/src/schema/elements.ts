@@ -150,8 +150,8 @@ const leaves = [
     composer: z.union([z.boolean(), sessionOptionsSchema]).optional(),
   }),
   /**
-   * A monogram of `name`, or an image file. With neither it is the card's sender, and on a face
-   * stands in for the From line, so small cards keep the space.
+   * A monogram of `name`, or an image file. With neither it is the card's sender, and placed
+   * first on a face, without `hide`, stands in for the From line, so small cards keep the space.
    */
   z.object({
     ...base,
