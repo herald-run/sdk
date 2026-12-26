@@ -13,6 +13,8 @@ export const boardLimits = {
   /** Plaintext JSON; it seals into one envelope. */
   bytes: 131_072,
   regions: 40,
+  /** Phone pages, side by side. */
+  pages: 5,
   sizes: 2000,
   /** Wide layouts start at this width in CSS px. */
   wideFrom: 700,
@@ -63,8 +65,11 @@ export const regionFilterSchema = z
   .partial()
   .strict();
 export type RegionFilter = z.infer<typeof regionFilterSchema>;
-/** `deadline` sorts open deadlines first, then recent; `manual` follows `ids`. */
-export const regionSorts = ['deadline', 'recent', 'name', 'manual'] as const;
+/**
+ * `deadline` sorts open deadlines first, then recent; `needs` puts cards that need the person
+ * first, then oldest first, so updates never move a card; `manual` follows `ids`.
+ */
+export const regionSorts = ['needs', 'deadline', 'recent', 'name', 'manual'] as const;
 export type RegionSort = (typeof regionSorts)[number];
 /** `grow`: the height follows the content (`rect.h` is ignored). `fixed`: scrolls inside its rect. */
 export const regionFits = ['grow', 'fixed'] as const;
@@ -77,6 +82,8 @@ export const regionSchema = z
     sort: z.enum(regionSorts).default('recent'),
     fit: z.enum(regionFits).default('grow'),
     rect: rectSchema,
+    /** Phone layouts: the page it sits on, a swipe to the side each; `rect.y` counts per page. */
+    page: z.number().int().min(1).max(boardLimits.pages).optional(),
   })
   .strict();
 export type Region = z.infer<typeof regionSchema>;
