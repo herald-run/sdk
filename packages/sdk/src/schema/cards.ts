@@ -84,6 +84,18 @@ export const attachmentSchema = z.object({
   type: z.string().max(120),
 });
 export type Attachment = z.infer<typeof attachmentSchema>;
+/** Low-saturation tints a person may give an agent's cards; none is the neutral default. */
+export const agentColors = [
+  'red',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+  'pink',
+] as const;
+export type AgentColor = (typeof agentColors)[number];
 /** The agent a card or message is sent as: its key and the name it had when sent. */
 export const messageSenderSchema = z.object({
   key: z.string().regex(/^[\w.-]{1,64}$/),
@@ -91,6 +103,8 @@ export const messageSenderSchema = z.object({
     .string()
     .max(60)
     .refine((name) => !!name.trim(), 'A name is 1 to 60 characters.'),
+  /** Tints its monogram, so one connection's agents tell apart at a glance. */
+  color: z.enum(agentColors).optional(),
 });
 export type MessageSender = z.infer<typeof messageSenderSchema>;
 const b64u = (n: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${n}}$`));
@@ -105,6 +119,8 @@ export const cardStateSchema = z.object({
   body: z.string().max(50_000).optional(),
   /** The agent's size hint; a size the person sets wins. */
   size: sizeSchema.optional(),
+  /** The hint on wide boards, where a cell is larger; absent means `size`. */
+  wide: sizeSchema.optional(),
   /** Custom cards: the smallest size their face fits. */
   min: sizeSchema.optional(),
   /** Template data; built-in kinds use the shapes in `cardDataSchemas`. */

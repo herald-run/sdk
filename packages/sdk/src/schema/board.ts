@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { sealedEnvelopeSchema } from './e2ee';
-import { cardKinds, gridLimits, tagSchema } from './cards';
+import { agentColors, cardKinds, gridLimits, tagSchema } from './cards';
 
 /**
  * The person's board: one sealed document (`ctx.t = "board"`) with a layout per form factor.
@@ -111,18 +111,6 @@ export const boardLayoutSchema = z
   });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 export type BoardLayoutInput = z.input<typeof boardLayoutSchema>;
-/** Low-saturation tints a person may give an agent's cards; none is the neutral default. */
-export const agentColors = [
-  'red',
-  'orange',
-  'amber',
-  'green',
-  'teal',
-  'blue',
-  'violet',
-  'pink',
-] as const;
-export type AgentColor = (typeof agentColors)[number];
 export const boardSchema = z
   .object({
     v: z.literal(1),

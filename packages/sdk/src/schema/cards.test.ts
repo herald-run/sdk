@@ -47,6 +47,12 @@ describe('element trees', () => {
   });
 });
 describe('card state', () => {
+  // Apps from before a prop drop it and show the rest; an unknown element fails the whole card.
+  it('ignores unknown props', () => {
+    const face = { el: 'text', md: 'x', later: 1 };
+    expect(ok('custom', { face, later: 1, as: { key: 'a', name: 'A', later: 1 } })).toBe(true);
+    expect(ok('custom', { face: { el: 'later' } })).toBe(false);
+  });
   it('checks each kind: data shapes, custom faces and min, message-only forms', () => {
     expect(ok('stat', { data: { value: 3, label: 'Builds', meter: 0.4 } })).toBe(true);
     expect(ok('stat', { data: { value: {} } })).toBe(false);

@@ -25,11 +25,15 @@ export const textStyles = ['title', 'headline', 'body', 'subhead', 'footnote'] a
 export type TextStyle = (typeof textStyles)[number];
 export const textTones = ['default', 'secondary', 'danger'] as const;
 export type TextTone = (typeof textTones)[number];
+/** What a step, row or line is at: an icon leads it, moving while `active`. */
+export const elementStates = ['pending', 'active', 'waiting', 'done', 'failed', 'stopped'] as const;
+export type ElementState = (typeof elementStates)[number];
 export const chipTones = ['neutral', 'danger'] as const;
 const label = z.string().min(1).max(80);
 const short = z.string().max(120);
 const style = z.enum(textStyles).optional();
 const tone = z.enum(textTones).optional();
+const state = z.enum(elementStates).optional();
 export const buttonSchema = z.object({
   label,
   action: actionIdSchema,
@@ -53,6 +57,10 @@ export const listRowSchema = z.object({
   trailing: short.optional(),
   chip: z.object({ text: z.string().max(40), tone: z.enum(chipTones).optional() }).optional(),
   checked: z.boolean().optional(),
+  /** A list whose rows have states is a timeline. */
+  state,
+  /** Belongs to the row above, as a subtask does. */
+  nested: z.boolean().optional(),
   cells: z.array(cell).max(tableLimits.columns).optional(),
 });
 export type ListRow = z.infer<typeof listRowSchema>;
@@ -65,6 +73,7 @@ const leaves = [
     md: z.string().max(20_000).optional(),
     style,
     tone,
+    state,
     /** Clamps to this many lines. */
     lines: z.number().int().min(1).max(50).optional(),
   }),
@@ -105,11 +114,15 @@ const leaves = [
   }),
   z.object({ ...base, el: z.literal('button'), ...buttonSchema.shape }),
   z.object({ ...base, el: z.literal('actions'), buttons: z.array(buttonSchema).min(1).max(4) }),
-  /** A meter: 0 to 1, or null while indeterminate. */
+  /**
+   * A meter: 0 to 1, or null while indeterminate. `steps` draws one segment each instead; set
+   * `value` too, for apps from before them.
+   */
   z.object({
     ...base,
     el: z.literal('bar'),
     value: z.number().min(0).max(1).nullable().optional(),
+    steps: z.array(z.enum(elementStates)).min(1).max(50).optional(),
     label: short.optional(),
   }),
   z.object({
@@ -136,7 +149,10 @@ const leaves = [
     el: z.literal('messages'),
     composer: z.union([z.boolean(), sessionOptionsSchema]).optional(),
   }),
-  /** A monogram of `name`, or an image file. */
+  /**
+   * A monogram of `name`, or an image file. With neither it is the card's sender, and on a face
+   * stands in for the From line, so small cards keep the space.
+   */
   z.object({
     ...base,
     el: z.literal('avatar'),
